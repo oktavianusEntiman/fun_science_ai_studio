@@ -5,10 +5,12 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Optional
+from typing import Any, Callable, Optional, Type
 
+import httpx
 from google import genai
 from google.genai import errors, types
+from pydantic import BaseModel
 
 from config.model_config import is_model_allowed
 
@@ -62,30 +64,47 @@ class GeminiClient:
     def __init__(
         self,
         api_key: str,
-        default_model: str = "gemini-2.5-flash",
+        default_model: str = "gemini-4-hydrogen",
         free_only_mode: bool = True,
+        thinking_level: str = "LOW",
         logger: Optional[logging.Logger] = None,
         usage_callback: Optional[Callable[[UsageStats], None]] = None,
     ) -> None:
         self.api_key = api_key.strip()
         self.default_model = default_model
         self.free_only_mode = free_only_mode
+        self.thinking_level = thinking_level.upper()
         self.logger = logger or logging.getLogger("fun_science_studio.ai")
         self.usage_callback = usage_callback
         self.usage = UsageStats()
         self._client: Optional[genai.Client] = None
 
         if self.api_key:
-            self._client = genai.Client(api_key=self.api_key)
+            self._client = self._build_genai_client(self.api_key)
+
+    @staticmethod
+    def _build_genai_client(api_key: str) -> genai.Client:
+        """Create genai.Client bypassing broken local OS HTTP/HTTPS proxy variables."""
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                httpx_client=httpx.Client(trust_env=False, timeout=120.0)
+            ),
+        )
 
     def update_credentials(
-        self, api_key: str, default_model: str, free_only_mode: bool
+        self,
+        api_key: str,
+        default_model: str,
+        free_only_mode: bool,
+        thinking_level: str = "LOW",
     ) -> None:
         """Reconfigure client credentials and guardrails at runtime."""
         self.api_key = api_key.strip()
         self.default_model = default_model
         self.free_only_mode = free_only_mode
-        self._client = genai.Client(api_key=self.api_key) if self.api_key else None
+        self.thinking_level = thinking_level.upper()
+        self._client = self._build_genai_client(self.api_key) if self.api_key else None
 
     def _validate_request_safety(self, model: str, use_paid_tools: bool = False) -> None:
         """Block unauthorized models or paid-only features before any network call."""
@@ -132,10 +151,11 @@ class GeminiClient:
         temperature: float = 0.7,
         max_output_tokens: int = 4096,
         response_mime_type: Optional[str] = None,
+        response_schema: Optional[Any] = None,
+        thinking_level: Optional[str] = None,
         max_retries: int = 3,
     ) -> str:
         """Generate text with exponential backoff on transient rate limits and usage logging."""
-        thinking_level: Optional[str] = None
         target_model = model or self.default_model
         self._validate_request_safety(target_model, use_paid_tools=False)
 
@@ -147,6 +167,8 @@ class GeminiClient:
             config_kwargs["system_instruction"] = system_instruction
         if response_mime_type:
             config_kwargs["response_mime_type"] = response_mime_type
+        if response_schema is not None:
+            config_kwargs["response_schema"] = response_schema
 
         effective_thinking = (thinking_level or self.thinking_level).upper()
         if effective_thinking in ("LOW", "MEDIUM", "HIGH"):
@@ -155,11 +177,10 @@ class GeminiClient:
                     thinking_level=effective_thinking
                 )
             except Exception:
-                # Fallback jika versi SDK/model memakai thinking_budget numerik
                 budget_map = {"LOW": 512, "MEDIUM": 2048, "HIGH": 4096}
                 config_kwargs["thinking_config"] = types.ThinkingConfig(
                     thinking_budget=budget_map[effective_thinking]
-                )    
+                )
 
         config = types.GenerateContentConfig(**config_kwargs)
 
@@ -176,7 +197,6 @@ class GeminiClient:
                     config=config,
                 )
 
-                # Extract token usage metadata when returned by API
                 prompt_tok = 0
                 cand_tok = 0
                 if getattr(response, "usage_metadata", None):
@@ -218,10 +238,9 @@ class GeminiClient:
                 status_code = getattr(api_err, "code", None)
                 message = str(api_err)
 
-                # Detect daily quota exhaustion vs transient per-minute throttling
                 if status_code == 429:
                     lower_msg = message.lower()
-                    if "per_day" in lower_msg or "daily" in lower_msg or "quota" in lower_msg and "minute" not in lower_msg:
+                    if "per_day" in lower_msg or "daily" in lower_msg or ("quota" in lower_msg and "minute" not in lower_msg):
                         raise QuotaExhaustedError(
                             f"Free-tier daily quota reached for {target_model}. "
                             "Production paused safely; checkpoint saved. Resume later or switch to Flash-Lite."
@@ -267,6 +286,7 @@ class GeminiClient:
         model: Optional[str] = None,
         temperature: float = 0.4,
         max_output_tokens: int = 8192,
+        response_schema: Optional[Type[BaseModel]] = None,
     ) -> dict:
         """Request structured JSON output and parse it with a repair retry on syntax glitches."""
         last_error: Optional[Exception] = None
@@ -279,6 +299,7 @@ class GeminiClient:
                 temperature=temperature if attempt == 1 else 0.1,
                 max_output_tokens=max_output_tokens,
                 response_mime_type="application/json",
+                response_schema=response_schema,
             )
             cleaned = self._extract_json_block(raw)
             try:
@@ -296,37 +317,23 @@ class GeminiClient:
                 )
         raise RuntimeError(f"Failed to parse valid JSON for stage '{stage}': {last_error}")
 
-    def __init__(
+    def generate_structured_json(
         self,
-        api_key: str,
-        default_model: str = "gemini-4-hydrogen",
-        free_only_mode: bool = True,
-        thinking_level: str = "LOW",
-        logger: Optional[logging.Logger] = None,
-        usage_callback: Optional[Callable[[UsageStats], None]] = None,
-    ) -> None:
-        self.api_key = api_key.strip()
-        self.default_model = default_model
-        self.free_only_mode = free_only_mode
-        self.thinking_level = thinking_level.upper()
-        self.logger = logger or logging.getLogger("fun_science_studio.ai")
-        self.usage_callback = usage_callback
-        self.usage = UsageStats()
-        self._client: Optional[genai.Client] = None
-
-        if self.api_key:
-            self._client = genai.Client(api_key=self.api_key)
-
-    def update_credentials(
-        self,
-        api_key: str,
-        default_model: str,
-        free_only_mode: bool,
-        thinking_level: str = "LOW",
-    ) -> None:
-        """Reconfigure client credentials and guardrails at runtime."""
-        self.api_key = api_key.strip()
-        self.default_model = default_model
-        self.free_only_mode = free_only_mode
-        self.thinking_level = thinking_level.upper()
-        self._client = genai.Client(api_key=self.api_key) if self.api_key else None
+        prompt: str,
+        stage_name: str,
+        system_instruction: Optional[str] = None,
+        response_schema: Optional[Type[BaseModel]] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.4,
+        max_output_tokens: int = 8192,
+    ) -> dict:
+        """Alias wrapper supporting Pydantic response_schema and stage_name parameter."""
+        return self.generate_json(
+            prompt=prompt,
+            stage=stage_name,
+            system_instruction=system_instruction,
+            model=model,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            response_schema=response_schema,
+        )

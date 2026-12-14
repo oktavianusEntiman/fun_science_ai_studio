@@ -1,0 +1,28 @@
+{
+  "character_id": "char_fizz",
+  "name": "Fizz",
+  "role": "Enthusiastic Science Host",
+  "description": "Original 2D vector cartoon host with spiky teal hair, oversized round glasses, and a bright coral hoodie, designed with clean geometric SVG shapes.",
+  "color_palette": [
+    "#0EA5E9",
+    "#F43F5E",
+    "#1E293B",
+    "#F8FAFC"
+  ],
+  "proportions": "2.5-head stylized vector proportions",
+  "clothing": "Coral hoodie with rolled sleeves, dark slate joggers, white sneakers",
+  "facial_features": "Large expressive eyes behind round glasses, arched eyebrows, wide friendly grin",
+  "expression_states": [
+    "curious",
+    "surprised",
+    "explaining",
+    "wincing",
+    "happy"
+  ],
+  "animation_states": [
+    "idle_blink",
+    "talking_gestures",
+    "sipping_slushie",
+    "head_clutch"
+  ]
+}

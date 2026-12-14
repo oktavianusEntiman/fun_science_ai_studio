@@ -56,7 +56,9 @@ class LocalTTSEngine:
 
             self.logger.info("[TTS] Mengunduh model suara neural natural (%s)...", target.name)
             temp_file = target.with_suffix(".downloading")
-            with requests.get(url, stream=True, timeout=60) as resp:
+            session = requests.Session()
+            session.trust_env = False
+            with session.get(url, stream=True, timeout=120) as resp:
                 resp.raise_for_status()
                 with open(temp_file, "wb") as fh:
                     for chunk in resp.iter_content(chunk_size=1024 * 256):

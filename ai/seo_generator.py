@@ -1,6 +1,6 @@
 """Generates YouTube SEO metadata, timestamps/chapters, mid-roll placement notes, and policy flags."""
 
-from typing import Dict, List
+from typing import List
 from pydantic import BaseModel, Field
 
 from ai.gemini_client import GeminiClient
@@ -15,6 +15,19 @@ class ChapterEntry(BaseModel):
     title: str
 
 
+class ThumbnailConcept(BaseModel):
+    headline_text: str = Field(default="BRAIN FREEZE EXPLAINED")
+    facial_expression: str = Field(default="surprised")
+    focal_visual: str = Field(default="Stylized host with brain cold-stimulus diagram")
+
+
+class YoutubePolicyNotes(BaseModel):
+    altered_or_synthetic_disclosure_required: bool = Field(default=False)
+    policy_rationale: str = Field(
+        default="Original 2D educational diagrams and non-deceptive science narration."
+    )
+
+
 class SeoMetadataPackage(BaseModel):
     """Complete YouTube upload metadata package."""
 
@@ -23,8 +36,8 @@ class SeoMetadataPackage(BaseModel):
     tags: List[str] = Field(default_factory=list)
     chapters: List[ChapterEntry] = Field(default_factory=list)
     midroll_suggestions: List[str] = Field(default_factory=list)
-    thumbnail_concept: Dict[str, str] = Field(default_factory=dict)
-    youtube_policy_notes: Dict[str, object] = Field(default_factory=dict)
+    thumbnail_concept: ThumbnailConcept = Field(default_factory=ThumbnailConcept)
+    youtube_policy_notes: YoutubePolicyNotes = Field(default_factory=YoutubePolicyNotes)
 
 
 SEO_SYSTEM_PROMPT = """You are a senior YouTube growth & compliance strategist for the US English science explainer channel 'FizzleTheory' (tagline: 'Curiosity, with a Twist!').
@@ -94,7 +107,8 @@ class SeoGenerator:
 
         chapter_block = "\n".join(f"{c.timestamp} {c.title}" for c in chapters)
         refs_block = "\n".join(
-            f"- {r.title} ({r.source_name}, {r.year})" for r in dossier.references[:6]
+            f"- {r.title} ({getattr(r, 'source_name', None) or getattr(r, 'source', None) or getattr(r, 'publisher', 'Scientific Source')}, {getattr(r, 'year', 'n.d.')})"
+            for r in dossier.references[:6]
         )
 
         prompt = (

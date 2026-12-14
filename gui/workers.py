@@ -275,7 +275,7 @@ class FullProductionWorker(QRunnable):
 
             thumb_path = output_path / "thumbnail.png"
             primary_char = storyboard.characters[0] if storyboard.characters else None
-            concept_head = (seo.thumbnail_concept or {}).get("headline_text")
+            concept_head = seo.thumbnail_concept.headline_text if seo.thumbnail_concept else None
             ThumbnailGenerator(
                 characters_dir=self.settings.assets_dir / "characters"
             ).generate(
