@@ -107,7 +107,7 @@ class SeoGenerator:
 
         chapter_block = "\n".join(f"{c.timestamp} {c.title}" for c in chapters)
         refs_block = "\n".join(
-            f"- {r.title} ({getattr(r, 'source_name', None) or getattr(r, 'source', None) or getattr(r, 'publisher', 'Scientific Source')}, {getattr(r, 'year', 'n.d.')})"
+            f"- {r.title} ({getattr(r, 'source_name', None) or getattr(r, 'source', None) or getattr(r, 'publisher', 'Scientific Study')}, {getattr(r, 'year', 'n.d.')})"
             for r in dossier.references[:6]
         )
 
