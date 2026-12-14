@@ -1,0 +1,28 @@
+{
+  "character_id": "char_pip",
+  "name": "Pip",
+  "role": "Enthusiastic Sidekick & Test Subject",
+  "description": "Original expressive 2D cartoon character with a pill-shaped head, bright amber knit beanie, and cozy striped hoodie, built from smooth bezier curves.",
+  "color_palette": [
+    "#F59E0B",
+    "#3B82F6",
+    "#1E293B",
+    "#FEF3C7"
+  ],
+  "proportions": "2.2-head compact vector proportions with bouncy limb rigging",
+  "clothing": "Cobalt-and-white striped pullover hoodie and dark slate joggers",
+  "facial_features": "Large expressive circular eyes, small button nose, exaggerated reaction mouth shapes",
+  "expression_states": [
+    "excited",
+    "brain_freeze_grimace",
+    "confused",
+    "relieved",
+    "mind_blown"
+  ],
+  "animation_states": [
+    "sipping_straw",
+    "clutching_temples",
+    "bouncing_idle",
+    "waving_hands"
+  ]
+}

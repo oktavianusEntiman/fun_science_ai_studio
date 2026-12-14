@@ -1,0 +1,1 @@
+"""Configuration package for Fun Science & Explainers AI Studio."""

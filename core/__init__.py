@@ -1,0 +1,1 @@
+"""Core workflow, logging, and project state management."""

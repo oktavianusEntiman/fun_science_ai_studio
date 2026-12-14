@@ -1,0 +1,1 @@
+"""Programmatic 1280x720 high-contrast YouTube thumbnail generator."""

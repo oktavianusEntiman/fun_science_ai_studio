@@ -1,0 +1,1 @@
+"""AI integration layer using the official Google GenAI SDK."""

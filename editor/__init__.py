@@ -1,0 +1,1 @@
+"""FFmpeg video assembly, subtitle synchronization, and final MP4 rendering engine."""

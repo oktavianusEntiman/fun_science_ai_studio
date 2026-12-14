@@ -1,0 +1,1 @@
+"""Programmatic 2D cartoon, scientific infographic, and scene animation engine."""

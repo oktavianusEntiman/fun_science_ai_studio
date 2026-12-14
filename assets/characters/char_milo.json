@@ -1,0 +1,28 @@
+{
+  "character_id": "char_milo",
+  "name": "Dr. Milo",
+  "role": "Curious Neuroscientist Host",
+  "description": "Original stylized 2D vector scientist with a rounded geometric head, swooping teal hair tuft, oversized round spectacles, and a crisp white lab coat with rounded lapels.",
+  "color_palette": [
+    "#0F766E",
+    "#F8FAFC",
+    "#1E293B",
+    "#F43F5E"
+  ],
+  "proportions": "2.5-head stylized vector proportions with clean uniform stroke weights",
+  "clothing": "White lab coat over charcoal turtleneck and coral geometric tie",
+  "facial_features": "Thick expressive eyebrows, circular dark-rimmed glasses, friendly half-moon smile",
+  "expression_states": [
+    "curious",
+    "explaining",
+    "surprised",
+    "skeptical",
+    "reassuring"
+  ],
+  "animation_states": [
+    "idle_blink",
+    "pointing_diagram",
+    "talking_gestures",
+    "holding_pointer"
+  ]
+}
