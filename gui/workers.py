@@ -26,6 +26,7 @@ from editor.video_builder import VideoBuilder
 from quality.qc_engine import QualityControlEngine
 from thumbnail.thumbnail_generator import ThumbnailGenerator
 from visual.scene_renderer import SceneRenderer
+from editor.shorts_builder import ShortsBuilder
 
 
 class WorkerSignals(QObject):
@@ -252,6 +253,17 @@ class FullProductionWorker(QRunnable):
                 srt_path=srt_path,
                 burn_subtitles=False,
             )
+            promo_short_mp4 = output_path / "promo_short.mp4"
+            shorts_caption_txt = output_path / "shorts_caption.txt"
+            ShortsBuilder(ffmpeg_manager=ffmpeg_mgr).build_promo_short(
+                storyboard=storyboard,
+                scene_clips=scene_clips,
+                timings=timings,
+                output_short_mp4=promo_short_mp4,
+                caption_txt_path=shorts_caption_txt,
+                work_dir=project_path / "shorts_work",
+            )
+            mark_stage_done(8)
             mark_stage_done(8)
 
             # 10. Generating Thumbnail & SEO Metadata
