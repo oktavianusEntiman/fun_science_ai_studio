@@ -30,6 +30,7 @@ class AppSettings(BaseModel):
     free_only_mode: bool = Field(default=True)
     target_wpm: int = Field(default=148, ge=120, le=180)
     target_resolution: str = Field(default="1920x1080")
+    animation_engine_mode: str = "procedural_chibi"  # Pilihan: "procedural_chibi" | "ai_scene_illustrator"
     target_fps: int = Field(default=30)
     min_duration_seconds: int = Field(default=510)  # 8 minutes 30 seconds
     target_duration_seconds: int = Field(default=660)  # 11 minutes
@@ -61,12 +62,16 @@ class AppSettings(BaseModel):
 
 def load_settings() -> AppSettings:
     """Load configuration from .env and environment variables."""
+    if ENV_PATH.exists():
+        load_dotenv(dotenv_path=ENV_PATH, override=True)
+
     thinking_level = _clean_env_val(os.getenv("THINKING_LEVEL"), "LOW").upper()
     if thinking_level not in ("LOW", "MEDIUM", "HIGH"):
         thinking_level = "LOW"
 
-    if ENV_PATH.exists():
-        load_dotenv(dotenv_path=ENV_PATH, override=True)
+    anim_mode = _clean_env_val(os.getenv("ANIMATION_ENGINE_MODE"), "procedural_chibi").lower()
+    if anim_mode not in ("procedural_chibi", "ai_scene_illustrator"):
+        anim_mode = "procedural_chibi"
 
     raw_free_mode = _clean_env_val(os.getenv("FREE_ONLY_MODE"), "true").lower()
     free_only_mode = raw_free_mode not in ("false", "0", "no", "off")
@@ -77,10 +82,12 @@ def load_settings() -> AppSettings:
         target_wpm = 148
 
     settings = AppSettings(
+        thinking_level=thinking_level,
         gemini_api_key=_clean_env_val(os.getenv("GEMINI_API_KEY"), ""),
         gemini_model=_clean_env_val(os.getenv("GEMINI_MODEL"), "gemini-4-hydrogen"),
         free_only_mode=free_only_mode,
         target_wpm=target_wpm,
+        animation_engine_mode=anim_mode,
     )
     settings.ensure_directories()
     return settings
@@ -90,12 +97,10 @@ def save_env_settings(
     api_key: Optional[str] = None,
     model: Optional[str] = None,
     free_only_mode: Optional[bool] = None,
+    thinking_level: Optional[str] = None,
+    animation_engine_mode: Optional[str] = None,
 ) -> AppSettings:
     """Persist updated configuration safely to the local .env file."""
-    thinking_level: Optional[str] = None
-    if thinking_level is not None:
-        set_key(str(ENV_PATH), "THINKING_LEVEL", _clean_env_val(thinking_level).upper(), quote_mode="never")
-
     if not ENV_PATH.exists():
         ENV_PATH.touch()
 
@@ -108,6 +113,20 @@ def save_env_settings(
             str(ENV_PATH),
             "FREE_ONLY_MODE",
             "true" if free_only_mode else "false",
+            quote_mode="never",
+        )
+    if thinking_level is not None:
+        set_key(
+            str(ENV_PATH),
+            "THINKING_LEVEL",
+            _clean_env_val(thinking_level).upper(),
+            quote_mode="never",
+        )
+    if animation_engine_mode is not None:
+        set_key(
+            str(ENV_PATH),
+            "ANIMATION_ENGINE_MODE",
+            _clean_env_val(animation_engine_mode).lower(),
             quote_mode="never",
         )
 

@@ -1,6 +1,7 @@
 """Background QRunnable workers executing the complete 12-stage YouTube production pipeline."""
 
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Callable
@@ -21,12 +22,12 @@ from core.cache_manager import CacheManager
 from core.packager import OutputPackager
 from core.project_manager import PRODUCTION_STAGES, ProjectManager
 from editor.ffmpeg_manager import FFmpegManager
+from editor.shorts_builder import ShortsBuilder
 from editor.subtitle_engine import SubtitleEngine
 from editor.video_builder import VideoBuilder
 from quality.qc_engine import QualityControlEngine
 from thumbnail.thumbnail_generator import ThumbnailGenerator
 from visual.scene_renderer import SceneRenderer
-from editor.shorts_builder import ShortsBuilder
 
 
 class WorkerSignals(QObject):
@@ -63,6 +64,7 @@ class FullProductionWorker(QRunnable):
         settings: AppSettings,
         client: GeminiClient,
         project_manager: ProjectManager,
+        pause_before_render: bool = False,
     ) -> None:
         super().__init__()
         self.topic = topic
@@ -70,6 +72,7 @@ class FullProductionWorker(QRunnable):
         self.client = client
         self.project_manager = project_manager
         self.cache = CacheManager(settings.cache_dir)
+        self.pause_before_render = pause_before_render
         self.signals = WorkerSignals()
         self._pause_event = threading.Event()
         self._pause_event.set()
@@ -91,6 +94,7 @@ class FullProductionWorker(QRunnable):
 
     def run(self) -> None:
         total_stages = len(PRODUCTION_STAGES)
+        output_path = self.settings.output_dir
         try:
             checkpoint, project_path, output_path = self.project_manager.create_or_load_project(
                 self.topic
@@ -216,12 +220,33 @@ class FullProductionWorker(QRunnable):
             self.signals.progress.emit(6, total_stages, PRODUCTION_STAGES[5])
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
+
+            if self.pause_before_render:
+                self.pause_before_render = False  # Hanya pause satu kali sebelum render visual
+                self.request_pause()
+                self.signals.paused.emit(
+                    "Auto-Pause aktif: Storyboard & Audio selesai! "
+                    "Silakan isi aset video/gambar di tab 'AI Plus / Flow Bridge', "
+                    "lalu klik tombol 'Resume' untuk merender video final."
+                )
+                self._pause_event.wait()
+                if self._cancel_requested:
+                    raise InterruptedError("Produksi dibatalkan oleh pengguna.")
+
+            project_slug = project_path.name
+            project_flow_dir = self.settings.assets_dir / "flow_imports" / project_slug
+            project_flow_dir.mkdir(parents=True, exist_ok=True)
+
             renderer = SceneRenderer(
                 width=1920,
                 height=1080,
-                fps=self.settings.target_fps,
+                fps=30,
                 characters_dir=self.settings.assets_dir / "characters",
-                flow_imports_dir=self.settings.assets_dir / "flow_imports",
+                flow_imports_dir=project_flow_dir,
+                engine_mode=self.settings.animation_engine_mode,
+                gemini_client=self.client,
+                art_cache_dir=project_path / "ai_art",
+                logger=self.client.logger,
             )
             scene_clips = renderer.render_all_scenes(
                 storyboard=storyboard,
@@ -263,7 +288,6 @@ class FullProductionWorker(QRunnable):
                 caption_txt_path=shorts_caption_txt,
                 work_dir=project_path / "shorts_work",
             )
-            mark_stage_done(8)
             mark_stage_done(8)
 
             # 10. Generating Thumbnail & SEO Metadata

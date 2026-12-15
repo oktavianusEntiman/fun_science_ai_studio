@@ -1,10 +1,13 @@
 """Generates validated structured JSON storyboards and recurring character specs."""
 
+from pathlib import Path
 from typing import List, Literal
+
 from pydantic import BaseModel, Field
 
 from ai.gemini_client import GeminiClient
 from ai.script_generator import VideoScript
+from core.asset_library import AssetLibraryManager
 from core.cache_manager import CacheManager
 
 
@@ -21,6 +24,35 @@ class CharacterProfile(BaseModel):
     animation_states: List[str]
 
 
+class StagePropSpec(BaseModel):
+    asset_id: str = Field(..., description="Asset ID from library catalog, e.g. 'anatomy/human_brain'")
+    position: str = Field(
+        default="center_right",
+        description="left | center_left | center | center_right | right | top_center",
+    )
+    motion: str = Field(
+        default="spring_pop_hover",
+        description="spring_pop_hover | slide_in_bounce | orbit_pulse | heartbeat_zoom | float_drift",
+    )
+    scale: float = Field(default=1.0, ge=0.4, le=2.2)
+
+
+class SceneChoreography(BaseModel):
+    background_asset: str = Field(default="backgrounds/science_cosmos_lab")
+    host_character: str = Field(default="nova")
+    host_expression: str = Field(default="talk", description="idle | talk | shocked | thinking")
+    host_position: str = Field(default="left", description="left | right | hidden")
+    host_action: str = Field(
+        default="walk_in_bounce",
+        description="walk_in_bounce | idle_breathe | excited_hop | lean_explain",
+    )
+    camera_motion: str = Field(
+        default="gentle_push_in",
+        description="gentle_push_in | focus_prop_zoom | parallax_pan | steady",
+    )
+    props: List[StagePropSpec] = Field(default_factory=list)
+
+
 class StoryboardScene(BaseModel):
     scene_id: str
     scene_number: int
@@ -32,7 +64,7 @@ class StoryboardScene(BaseModel):
     end_seconds: float
     narration_segment: str
     visual_description: str
-    infographic_template: str  # e.g., "character_dialogue", "anatomy_diagram", "bar_comparison", "particle_flow", "timeline_steps"
+    infographic_template: str  # e.g., "character_story_scene", "anatomy_callout_diagram", "process_flow_arrows", "animated_bar_or_line_chart", "particle_simulation", "myth_vs_fact_split", "step_by_step_timeline"
     character_references: List[str] = Field(default_factory=list)
     background_description: str
     camera_movement: str
@@ -40,6 +72,7 @@ class StoryboardScene(BaseModel):
     on_screen_text: List[str] = Field(default_factory=list)
     sound_effects: List[str] = Field(default_factory=list)
     transition_type: str
+    choreography: SceneChoreography = Field(default_factory=SceneChoreography)
 
 
 class StoryboardPackage(BaseModel):
@@ -63,17 +96,21 @@ def format_timestamp(seconds: float) -> str:
 class StoryboardGenerator:
     """Builds a deterministic, machine-renderable storyboard from the script."""
 
-    def __init__(self, client: GeminiClient, cache: CacheManager) -> None:
+    def __init__(self, client: GeminiClient, cache: CacheManager, assets_dir: Path = Path("assets")) -> None:
         self.client = client
         self.cache = cache
+        self.assets_dir = assets_dir
 
     def run(self, script: VideoScript, force_refresh: bool = False) -> StoryboardPackage:
+        asset_catalog = AssetLibraryManager(self.assets_dir).get_prompt_catalog_summary()
+
         cache_payload = {
             "topic": script.topic.strip().lower(),
             "title": script.selected_title,
             "wc": script.total_word_count,
             "model": self.client.default_model,
-            "v": 1,
+            "catalog_sig": hash(asset_catalog),
+            "v": 2,
         }
         if not force_refresh:
             cached = self.cache.get("storyboard", cache_payload)
@@ -100,11 +137,19 @@ class StoryboardGenerator:
             )
             cursor = end_s
 
-        prompt = f"""You are a 2D motion graphics director and scientific illustrator designing a storyboard for programmatic Python/SVG/Matplotlib/FFmpeg rendering.
+        prompt = f"""You are a 2D motion graphics director and scientific illustrator (Kurzgesagt & Kok Bisa style) designing a storyboard for programmatic 2D puppet & prop compositor rendering.
 Video Title: "{script.selected_title}"
 
-First, define 2 original, friendly recurring cartoon host/character profiles (completely original designs, no copyrighted characters) that can be drawn with clean 2D vector SVG shapes.
-Second, generate a detailed storyboard entry for EVERY scene listed below.
+First, define 2 original, friendly recurring cartoon host/character profiles (completely original designs, no copyrighted characters) that match our channel mascot.
+Second, generate a detailed storyboard entry for EVERY scene listed below, including exact "choreography" instructions selecting assets from our reusable asset library.
+
+AVAILABLE REUSABLE ASSET LIBRARY (Select matching asset_ids for each scene's choreography):
+{asset_catalog}
+
+CHOREOGRAPHY DIRECTION RULES:
+- Feature our channel mascot ('nova') in host_position='left' (or 'right' for variety) with expressive host_expression ('idle', 'talk', 'shocked', 'thinking') and dynamic host_action ('walk_in_bounce' on new chapters, 'excited_hop' on surprising facts, 'lean_explain' during mechanisms, 'idle_breathe' otherwise).
+- Select 1 to 2 relevant props from the catalog (or specify the closest thematic asset_id from anatomy/animals/objects) with non-linear motions ('spring_pop_hover', 'slide_in_bounce', 'orbit_pulse', 'heartbeat_zoom', 'float_drift').
+- Use camera_motion='focus_prop_zoom' when explaining key scientific mechanisms, 'gentle_push_in' for storytelling, or 'parallax_pan' for wide transitions.
 
 Allowed "infographic_template" values:
 - "character_story_scene"
@@ -126,15 +171,15 @@ Return strictly valid JSON:
   "characters": [
     {{
       "character_id": "char_nova",
-      "name": "Professor Nova",
+      "name": "Nova",
       "role": "Curious Science Host",
-      "description": "Original stylized 2D scientist character with round glasses and lab coat",
-      "color_palette": ["#2563EB", "#FBBF24", "#1E293B", "#F8FAFC"],
+      "description": "Original stylized 2D scientist mascot in cyan science hoodie and amber boots",
+      "color_palette": ["#38BDF8", "#F59E0B", "#1E293B", "#F8FAFC"],
       "proportions": "2.5-head stylized vector proportions",
-      "clothing": "White lab coat over cobalt blue sweater",
-      "facial_features": "Expressive eyebrows, round glasses, warm smile",
-      "expression_states": ["curious", "surprised", "explaining", "skeptical", "happy"],
-      "animation_states": ["idle_blink", "talking_gestures", "pointing_diagram", "head_scratch"]
+      "clothing": "Cyan science hoodie over white shirt with amber boots",
+      "facial_features": "Expressive eyes, rosy cheeks, warm smile",
+      "expression_states": ["idle", "talk", "shocked", "thinking"],
+      "animation_states": ["walk_in_bounce", "idle_breathe", "excited_hop", "lean_explain"]
     }}
   ],
   "scenes": [
@@ -152,11 +197,33 @@ Return strictly valid JSON:
       "infographic_template": "character_story_scene",
       "character_references": ["char_nova"],
       "background_description": "Clean gradient laboratory or atmospheric backdrop",
-      "camera_movement": "slow_zoom_in",
-      "animation_instructions": "Character enters from left, waves, points to floating question mark icon",
+      "camera_movement": "gentle_push_in",
+      "animation_instructions": "Nova walks in with bounce from left while cold drink and brain prop pop in with spring motion",
       "on_screen_text": ["Short 2-5 word kinetic callout"],
       "sound_effects": ["subtle_whoosh", "soft_pop"],
-      "transition_type": "crossfade"
+      "transition_type": "crossfade",
+      "choreography": {{
+        "background_asset": "backgrounds/science_cosmos_lab",
+        "host_character": "nova",
+        "host_expression": "shocked",
+        "host_position": "left",
+        "host_action": "walk_in_bounce",
+        "camera_motion": "gentle_push_in",
+        "props": [
+          {{
+            "asset_id": "objects/cold_slushie",
+            "position": "center",
+            "motion": "spring_pop_hover",
+            "scale": 1.0
+          }},
+          {{
+            "asset_id": "anatomy/human_brain",
+            "position": "center_right",
+            "motion": "heartbeat_zoom",
+            "scale": 1.1
+          }}
+        ]
+      }}
     }}
   ]
 }}"""
@@ -207,6 +274,15 @@ Return strictly valid JSON:
                 on_screen_text=["FUN SCIENCE & EXPLAINERS", script.selected_title[:42]],
                 sound_effects=["chime"],
                 transition_type="crossfade",
+                choreography=SceneChoreography(
+                    background_asset="backgrounds/science_cosmos_lab",
+                    host_character="nova",
+                    host_expression="talk",
+                    host_position="hidden",
+                    host_action="idle_breathe",
+                    camera_motion="gentle_push_in",
+                    props=[],
+                ),
             )
             shifted_scenes = [hook_scene, bumper_scene]
             for idx, sc in enumerate(package.scenes[1:], start=3):

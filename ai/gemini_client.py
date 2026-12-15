@@ -2,6 +2,7 @@
 
 import json
 import logging
+import random
 import re
 import time
 from dataclasses import dataclass, field
@@ -155,7 +156,7 @@ class GeminiClient:
         thinking_level: Optional[str] = None,
         max_retries: int = 3,
     ) -> str:
-        """Generate text with exponential backoff on transient rate limits and usage logging."""
+        """Generate text with resilient exponential backoff + jitter on 503 spikes and usage logging."""
         target_model = model or self.default_model
         self._validate_request_safety(target_model, use_paid_tools=False)
 
@@ -184,7 +185,7 @@ class GeminiClient:
 
         config = types.GenerateContentConfig(**config_kwargs)
 
-        backoff = 2.0
+        backoff = 5.0
         for attempt in range(1, max_retries + 1):
             try:
                 assert self._client is not None
@@ -247,25 +248,38 @@ class GeminiClient:
                         ) from api_err
 
                     if attempt < max_retries:
+                        wait_s = backoff + random.uniform(0.5, 2.5)
                         self.logger.warning(
-                            f"[AI] Rate limit (429) hit. Waiting {backoff:.1f}s before retry..."
+                            f"[AI] Rate limit (429) hit. Waiting {wait_s:.1f}s before retry..."
                         )
-                        time.sleep(backoff)
-                        backoff *= 2
+                        time.sleep(wait_s)
+                        backoff = min(45.0, backoff * 1.8)
                         continue
                     raise QuotaExhaustedError(
                         f"Rate limit persisted after {max_retries} retries on {target_model}. Pipeline paused."
                     ) from api_err
 
                 if status_code in (500, 502, 503, 504) and attempt < max_retries:
+                    wait_s = backoff + random.uniform(0.5, 3.0)
                     self.logger.warning(
-                        f"[AI] Transient server error ({status_code}). Retrying in {backoff:.1f}s..."
+                        f"[AI] Transient server error ({status_code}) on {target_model}. Retrying in {wait_s:.1f}s..."
                     )
-                    time.sleep(backoff)
-                    backoff *= 2
+                    time.sleep(wait_s)
+                    backoff = min(45.0, backoff * 1.8)
                     continue
 
                 raise RuntimeError(f"Gemini API error ({status_code}): {message}") from api_err
+
+            except (httpx.TimeoutException, httpx.TransportError) as net_err:
+                if attempt < max_retries:
+                    wait_s = backoff + random.uniform(0.5, 2.5)
+                    self.logger.warning(
+                        f"[AI] Network/timeout spike ({type(net_err).__name__}). Retrying in {wait_s:.1f}s..."
+                    )
+                    time.sleep(wait_s)
+                    backoff = min(45.0, backoff * 1.8)
+                    continue
+                raise RuntimeError(f"Network timeout after {max_retries} attempts: {net_err}") from net_err
 
         raise RuntimeError("Exceeded maximum retry attempts.")
 

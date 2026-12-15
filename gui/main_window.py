@@ -2,19 +2,21 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QThreadPool, Signal, Slot
-from PySide6.QtGui import QFont, QPixmap
+from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -23,6 +25,8 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -55,7 +59,6 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Fun Science & Explainers AI Studio")
         self.resize(1180, 780)
 
-        # Initialize logger connected to GUI log panel
         self.log_signal.connect(self._append_log_line)
         self.connection_test_signal.connect(self._on_connection_test_result)
         self.logger = setup_logger(
@@ -63,7 +66,6 @@ class MainWindow(QMainWindow):
             gui_callback=self.log_signal.emit,
         )
 
-        # Initialize core services
         self.project_manager = ProjectManager(
             projects_dir=self.settings.projects_dir,
             output_dir=self.settings.output_dir,
@@ -83,6 +85,41 @@ class MainWindow(QMainWindow):
             "Application initialized. Free-Only Cost Guardrail: %s",
             self.settings.free_only_mode,
         )
+
+    def _to_project_slug(self, text: str) -> str:
+        if hasattr(self, "project_manager") and hasattr(self.project_manager, "slugify"):
+            return self.project_manager.slugify(text)
+        return re.sub(r"[^a-z0-9]+", "_", text.strip().lower()).strip("_")
+
+    def _get_active_flow_dir(self) -> Path:
+        """Resolve project-specific import directory: assets/flow_imports/<project_slug>/."""
+        slug = ""
+        # 1. Prioritas pertama: kotak input topik yang sedang diketik / aktif di tab Studio
+        if hasattr(self, "topic_input") and self.topic_input.text().strip():
+            slug = self._to_project_slug(self.topic_input.text())
+
+        # 2. Prioritas kedua: ambil dari storyboard JSON yang sedang tampil di preview
+        if not slug and hasattr(self, "storyboard_preview") and self.storyboard_preview.toPlainText().strip():
+            try:
+                sb_data = json.loads(self.storyboard_preview.toPlainText().strip())
+                sb_title = sb_data.get("topic") or sb_data.get("selected_title") or ""
+                if sb_title:
+                    slug = self._to_project_slug(sb_title)
+            except Exception:
+                pass
+
+        # 3. Prioritas ketiga: ambil dari folder output terakhir jika bukan folder root output
+        if (
+            not slug
+            and self.latest_output_dir
+            and self.latest_output_dir.resolve() != self.settings.output_dir.resolve()
+        ):
+            slug = self.latest_output_dir.name
+
+        base = self.settings.assets_dir / "flow_imports"
+        target = (base / slug) if slug else base
+        target.mkdir(parents=True, exist_ok=True)
+        return target
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -109,29 +146,34 @@ class MainWindow(QMainWindow):
         header_row.addWidget(self.cost_badge)
         root_layout.addLayout(header_row)
 
-        # Main Tabs: Studio Workspace vs. Settings
+        # Main Tabs
         self.tabs = QTabWidget()
         root_layout.addWidget(self.tabs)
 
         self.studio_tab = QWidget()
+        self.flow_tab = QWidget()
         self.settings_tab = QWidget()
         self.tabs.addTab(self.studio_tab, "Video Production Studio")
+        self.tabs.addTab(self.flow_tab, "AI Plus / Flow Bridge")
         self.tabs.addTab(self.settings_tab, "API & Engine Settings")
 
         self._build_studio_tab()
+        self._build_flow_bridge_tab()
         self._build_settings_tab()
 
     def _build_studio_tab(self) -> None:
         layout = QVBoxLayout(self.studio_tab)
         layout.setSpacing(10)
 
-        # 1. Topic Input & Action Controls
-        input_group = QGroupBox("1. Video Topic (US Long-Form Science Explainer)")
-        input_layout = QHBoxLayout(input_group)
+        # 1. Topic Input, Workflow Mode & Action Controls
+        input_group = QGroupBox("1. Video Topic & Production Mode (US Long-Form Science Explainer)")
+        input_vbox = QVBoxLayout(input_group)
 
+        top_row = QHBoxLayout()
         self.topic_input = QLineEdit()
         self.topic_input.setPlaceholderText("e.g., Why Do We Get Brain Freeze?")
         self.topic_input.setMinimumHeight(36)
+        self.topic_input.textChanged.connect(lambda _: self._refresh_flow_bridge_table())
 
         self.generate_btn = QPushButton("Generate Video")
         self.generate_btn.setMinimumHeight(36)
@@ -150,10 +192,27 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._on_cancel_clicked)
 
-        input_layout.addWidget(self.topic_input, stretch=4)
-        input_layout.addWidget(self.generate_btn)
-        input_layout.addWidget(self.pause_btn)
-        input_layout.addWidget(self.cancel_btn)
+        top_row.addWidget(self.topic_input, stretch=4)
+        top_row.addWidget(self.generate_btn)
+        top_row.addWidget(self.pause_btn)
+        top_row.addWidget(self.cancel_btn)
+        input_vbox.addLayout(top_row)
+
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Alur Eksekusi:"))
+        self.workflow_mode_combo = QComboBox()
+        self.workflow_mode_combo.setMinimumHeight(30)
+        self.workflow_mode_combo.addItem(
+            "⚡ Auto-Render Lengkap (Langsung Jadi — Default Chibi / Aset Flow yang Ada)",
+            "auto_full",
+        )
+        self.workflow_mode_combo.addItem(
+            "⏸️ Auto-Pause Setelah Storyboard & Audio (Siapkan Video/Gambar Google Flow Dulu)",
+            "pause_for_flow",
+        )
+        mode_row.addWidget(self.workflow_mode_combo, stretch=1)
+        input_vbox.addLayout(mode_row)
+
         layout.addWidget(input_group)
 
         # 2. Progress & Usage Telemetry
@@ -193,7 +252,6 @@ class MainWindow(QMainWindow):
         preview_layout = QVBoxLayout(preview_group)
         self.preview_tabs = QTabWidget()
 
-        # Tab 1: Titles & SEO
         title_tab_widget = QWidget()
         title_tab_layout = QVBoxLayout(title_tab_widget)
         title_selector_row = QHBoxLayout()
@@ -210,17 +268,14 @@ class MainWindow(QMainWindow):
         )
         title_tab_layout.addWidget(self.title_preview)
 
-        # Tab 2: Script & Scope
         self.script_preview = QPlainTextEdit()
         self.script_preview.setReadOnly(True)
         self.script_preview.setPlaceholderText("Topic scope and narration script will appear here...")
 
-        # Tab 3: Storyboard
         self.storyboard_preview = QPlainTextEdit()
         self.storyboard_preview.setReadOnly(True)
         self.storyboard_preview.setPlaceholderText("Structured scene storyboard JSON will appear here...")
 
-        # Tab 4: Thumbnail
         thumb_tab_widget = QWidget()
         thumb_tab_layout = QVBoxLayout(thumb_tab_widget)
         thumb_toolbar = QHBoxLayout()
@@ -263,6 +318,235 @@ class MainWindow(QMainWindow):
         footer_row.addWidget(self.export_btn)
         layout.addLayout(footer_row)
 
+    def _build_flow_bridge_tab(self) -> None:
+        """Tab 1-Click Copy Prompt, Standar Naming Space, Auto-Rename & Folder per Proyek."""
+        layout = QVBoxLayout(self.flow_tab)
+        layout.setSpacing(10)
+
+        top_bar = QHBoxLayout()
+        self.flow_folder_label = QLabel("Folder Proyek Aktif: assets/flow_imports/")
+        self.flow_folder_label.setStyleSheet("font-weight: bold; color: #38bdf8;")
+
+        open_flow_btn = QPushButton("Buka Google Flow (Browser)")
+        open_flow_btn.setStyleSheet(
+            "background-color: #0284c7; color: white; font-weight: bold; padding: 6px 12px;"
+        )
+        open_flow_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://labs.google/fx/tools/flow"))
+        )
+
+        open_imports_btn = QPushButton("Buka Folder Proyek Ini")
+        open_imports_btn.clicked.connect(self._on_open_flow_imports_folder)
+
+        auto_rename_btn = QPushButton("Auto-Rapikan Nama File Unduhan")
+        auto_rename_btn.setToolTip(
+            "Otomatis mengganti nama file .mp4/.png yang baru didownload di folder proyek "
+            "agar sesuai urutan scene kosong (01_scene_01, 02_scene_02, dst.)"
+        )
+        auto_rename_btn.setStyleSheet(
+            "background-color: #059669; color: white; font-weight: bold; padding: 6px 12px;"
+        )
+        auto_rename_btn.clicked.connect(self._on_auto_rename_flow_downloads)
+
+        top_bar.addWidget(self.flow_folder_label, stretch=1)
+        top_bar.addWidget(open_flow_btn)
+        top_bar.addWidget(open_imports_btn)
+        top_bar.addWidget(auto_rename_btn)
+        layout.addLayout(top_bar)
+
+        self.flow_table = QTableWidget(0, 6)
+        self.flow_table.setHorizontalHeaderLabels(
+            [
+                "Alur / Naming Space",
+                "Bab / Konteks Adegan",
+                "Status Aset",
+                "Copy Nama File",
+                "Video Prompt (Flow)",
+                "Image Prompt (Gemini)",
+            ]
+        )
+        self.flow_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.flow_table.setColumnWidth(0, 155)
+        self.flow_table.setColumnWidth(2, 175)
+        self.flow_table.setColumnWidth(3, 155)
+        self.flow_table.setColumnWidth(4, 165)
+        self.flow_table.setColumnWidth(5, 165)
+        layout.addWidget(self.flow_table)
+
+        self._flow_watch_timer = QTimer(self)
+        self._flow_watch_timer.timeout.connect(self._refresh_flow_bridge_table)
+        self._flow_watch_timer.start(2000)
+
+    def _on_open_flow_imports_folder(self) -> None:
+        target = self._get_active_flow_dir()
+        if sys.platform.startswith("win"):
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.run(["open", str(target)], check=False)
+        else:
+            subprocess.run(["xdg-open", str(target)], check=False)
+
+    def _on_auto_rename_flow_downloads(self) -> None:
+        """Rename raw downloaded Flow/Gemini files in project folder to match missing scene naming spaces."""
+        flow_dir = self._get_active_flow_dir()
+        raw_sb = self.storyboard_preview.toPlainText().strip()
+        if not raw_sb:
+            QMessageBox.information(
+                self, "Storyboard Kosong", "Jalankan produksi hingga Storyboard selesai dulu."
+            )
+            return
+
+        try:
+            sb_data = json.loads(raw_sb)
+        except Exception:
+            return
+
+        scenes = [
+            sc
+            for sc in sb_data.get("scenes", [])
+            if sc.get("infographic_template") != "channel_opening_bumper"
+        ]
+
+        missing_slots: list[str] = []
+        valid_exts = {".mp4", ".webm", ".mov", ".png", ".jpg", ".jpeg", ".webp"}
+        for idx, sc in enumerate(scenes):
+            sid = sc.get("scene_id", f"scene_{idx + 1:02d}")
+            snum = int(sc.get("scene_number", idx + 1))
+            naming_id = f"{snum:02d}_{sid}"
+            already_has = any(
+                flow_dir.glob(f"{pat}{ext}")
+                for pat in (naming_id, sid, f"{snum:02d}_*")
+                for ext in valid_exts
+            )
+            if not already_has:
+                missing_slots.append(naming_id)
+
+        raw_files = sorted(
+            [
+                f
+                for f in flow_dir.iterdir()
+                if f.is_file()
+                and f.suffix.lower() in valid_exts
+                and not re.match(r"^(\d{2}_)?scene_\d+", f.stem.lower())
+            ],
+            key=lambda p: p.stat().st_mtime,
+        )
+
+        if not raw_files:
+            QMessageBox.information(
+                self,
+                "Tidak Ada File Mentah",
+                f"Semua file di {flow_dir.name} sudah sesuai format naming space atau belum ada file baru.",
+            )
+            return
+
+        renamed_count = 0
+        for raw_file, target_id in zip(raw_files, missing_slots):
+            new_path = flow_dir / f"{target_id}{raw_file.suffix.lower()}"
+            raw_file.rename(new_path)
+            self.logger.info("Auto-Rename: '%s' -> '%s'", raw_file.name, new_path.name)
+            renamed_count += 1
+
+        self._refresh_flow_bridge_table()
+        QMessageBox.information(
+            self,
+            "Auto-Rename Selesai",
+            f"Berhasil merapikan {renamed_count} file sesuai urutan scene di folder '{flow_dir.name}'.",
+        )
+
+    def _refresh_flow_bridge_table(self) -> None:
+        flow_dir = self._get_active_flow_dir()
+        self.flow_folder_label.setText(f"Folder Proyek Aktif: {flow_dir}")
+
+        raw_sb = self.storyboard_preview.toPlainText().strip()
+        if not raw_sb:
+            return
+        try:
+            sb_data = json.loads(raw_sb)
+        except Exception:
+            return
+
+        scenes = [
+            sc
+            for sc in sb_data.get("scenes", [])
+            if sc.get("infographic_template") != "channel_opening_bumper"
+        ]
+
+        if self.flow_table.rowCount() != len(scenes):
+            self.flow_table.setRowCount(len(scenes))
+
+        for row, sc in enumerate(scenes):
+            sid = sc.get("scene_id", f"scene_{row + 1:02d}")
+            snum = int(sc.get("scene_number", row + 1))
+            naming_id = f"{snum:02d}_{sid}"
+            title = sc.get("chapter_title", "")
+            vis_desc = sc.get("visual_description", "")
+            narr = sc.get("narration_segment", "")[:220]
+
+            has_vid = any(
+                flow_dir.glob(f"{pat}{ext}")
+                for pat in (naming_id, sid, f"{snum:02d}_*")
+                for ext in (".mp4", ".webm", ".mov")
+            )
+            has_img = any(
+                flow_dir.glob(f"{pat}{ext}")
+                for pat in (naming_id, sid, f"{snum:02d}_*")
+                for ext in (".png", ".jpg", ".jpeg")
+            )
+            if has_vid:
+                status = "🎬 Video MP4 Siap"
+            elif has_img:
+                status = "🖼️ Gambar PNG Siap"
+            else:
+                status = "⬜ Belum Ada (Auto)"
+
+            self.flow_table.setItem(row, 0, QTableWidgetItem(naming_id))
+            self.flow_table.setItem(row, 1, QTableWidgetItem(f"{title} — {vis_desc[:75]}"))
+            self.flow_table.setItem(row, 2, QTableWidgetItem(status))
+
+            if self.flow_table.cellWidget(row, 3) is None:
+                btn_name = QPushButton(f"Copy '{naming_id}'")
+                btn_name.clicked.connect(
+                    lambda _=False, n=naming_id: (
+                        QGuiApplication.clipboard().setText(n),
+                        self.logger.info("Nama file '%s' disalin ke clipboard!", n),
+                    )
+                )
+                self.flow_table.setCellWidget(row, 3, btn_name)
+
+            if self.flow_table.cellWidget(row, 4) is None:
+                vid_prompt = (
+                    f"[Target Asset Filename: {naming_id}.mp4] "
+                    f"2D flat vector edutainment animation in the style of Kok Bisa and Kurzgesagt, "
+                    f"smooth expressive character and object motion, vibrant colors, clean geometric shapes, "
+                    f"16:9 widescreen, NO text, NO subtitles, NO watermarks. "
+                    f"Animated scene: {vis_desc}. Context: {narr}"
+                )
+                btn_vid = QPushButton("Copy Video Prompt")
+                btn_vid.clicked.connect(
+                    lambda _=False, p=vid_prompt, n=naming_id: (
+                        QGuiApplication.clipboard().setText(p),
+                        self.logger.info("Video prompt untuk %s disalin ke clipboard!", n),
+                    )
+                )
+                self.flow_table.setCellWidget(row, 4, btn_vid)
+
+            if self.flow_table.cellWidget(row, 5) is None:
+                img_prompt = (
+                    f"[Target Asset Filename: {naming_id}.png] "
+                    f"Modern 2D flat vector edutainment illustration in the style of Kok Bisa and Kurzgesagt, "
+                    f"clean geometric shapes, vibrant rich colors, 16:9 widescreen, NO text, NO watermarks. "
+                    f"Scene: {vis_desc}. Context: {narr}"
+                )
+                btn_img = QPushButton("Copy Image Prompt")
+                btn_img.clicked.connect(
+                    lambda _=False, p=img_prompt, n=naming_id: (
+                        QGuiApplication.clipboard().setText(p),
+                        self.logger.info("Image prompt untuk %s disalin ke clipboard!", n),
+                    )
+                )
+                self.flow_table.setCellWidget(row, 5, btn_img)
+
     def _build_settings_tab(self) -> None:
         layout = QVBoxLayout(self.settings_tab)
 
@@ -286,6 +570,20 @@ class MainWindow(QMainWindow):
         )
 
         self.model_combo = QComboBox()
+
+        self.anim_engine_combo = QComboBox()
+        self.anim_engine_combo.addItem(
+            "Kok Bisa? 2D Puppet & Prop Studio (Aset Konsisten + Lip-Sync + Fisika Gerak)",
+            "kokbisa_studio",
+        )
+        self.anim_engine_combo.addItem(
+            "Procedural Chibi Studio (Offline, Cepat, 0 Kuota)", "procedural_chibi"
+        )
+        self.anim_engine_combo.addItem(
+            "AI Scene Illustrator + Flow Imports (Gaya Kok Bisa?, Video/Gambar Unik)",
+            "ai_scene_illustrator",
+        )
+
         self.free_mode_cb = QCheckBox(
             "Enforce Strict Free-Tier Only Mode (Blocks paid-only models & paid tools)"
         )
@@ -305,6 +603,7 @@ class MainWindow(QMainWindow):
         form.addRow("Gemini API Key:", self.api_key_input)
         form.addRow("", self.show_key_cb)
         form.addRow("Selected Gemini Model:", self.model_combo)
+        form.addRow("Animation Engine Mode:", self.anim_engine_combo)
         form.addRow("Cost Protection:", self.free_mode_cb)
         form.addRow("", btn_row)
         layout.addWidget(api_group)
@@ -315,7 +614,7 @@ class MainWindow(QMainWindow):
             "• Gemini API keys come from Google AI Studio (aistudio.google.com) and use its Free Tier.\n"
             "• A consumer Google AI Plus subscription does not automatically grant Gemini Developer API billing credits.\n"
             "• All visual animation, local TTS narration, subtitle timing, and FFmpeg MP4 rendering run 100% locally at $0 cost.\n"
-            "• Optional custom assets created with your Google AI Plus / Flow credits can be placed in assets/flow_imports/."
+            "• Use the 'AI Plus / Flow Bridge' tab to copy prompts with 1 click and drop Flow MP4/PNG files into assets/flow_imports/<project>/."
         )
         notes.setWordWrap(True)
         info_layout.addWidget(notes)
@@ -341,6 +640,9 @@ class MainWindow(QMainWindow):
         t_idx = self.thinking_combo.findData(self.settings.thinking_level)
         if t_idx >= 0:
             self.thinking_combo.setCurrentIndex(t_idx)
+        a_idx = self.anim_engine_combo.findData(self.settings.animation_engine_mode)
+        if a_idx >= 0:
+            self.anim_engine_combo.setCurrentIndex(a_idx)
 
     def _update_cost_badge(self) -> None:
         if self.settings.free_only_mode:
@@ -373,6 +675,7 @@ class MainWindow(QMainWindow):
         model_id = self.model_combo.currentData() or "gemini-4-hydrogen"
         free_only = self.free_mode_cb.isChecked()
         thinking_level = self.thinking_combo.currentData() or "LOW"
+        anim_mode = self.anim_engine_combo.currentData() or "procedural_chibi"
 
         if not free_only:
             reply = QMessageBox.warning(
@@ -392,6 +695,7 @@ class MainWindow(QMainWindow):
             model=model_id,
             free_only_mode=free_only,
             thinking_level=thinking_level,
+            animation_engine_mode=anim_mode,
         )
         self.gemini_client.update_credentials(
             api_key=self.settings.gemini_api_key,
@@ -401,8 +705,9 @@ class MainWindow(QMainWindow):
         )
         self._update_cost_badge()
         self.logger.info(
-            "Saved settings to .env (Model: %s, Free-Only: %s, Thinking: %s)",
+            "Saved settings to .env (Model: %s, Engine: %s, Free-Only: %s, Thinking: %s)",
             model_id,
+            anim_mode,
             free_only,
             thinking_level,
         )
@@ -457,6 +762,10 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentWidget(self.settings_tab)
             return
 
+        pause_before_render = self.workflow_mode_combo.currentData() == "pause_for_flow"
+        self.latest_output_dir = self.settings.output_dir / self._get_active_flow_dir().name
+        self._refresh_flow_bridge_table()
+
         self.generate_btn.setEnabled(False)
         self.export_btn.setEnabled(False)
         self.pause_btn.setEnabled(True)
@@ -469,16 +778,21 @@ class MainWindow(QMainWindow):
             settings=self.settings,
             client=self.gemini_client,
             project_manager=self.project_manager,
+            pause_before_render=pause_before_render,
         )
         worker.signals.progress.connect(self._on_worker_progress)
         worker.signals.stage_preview.connect(self._on_worker_preview)
         worker.signals.titles_ready.connect(self._on_titles_ready)
         worker.signals.finished.connect(self._on_worker_finished)
         worker.signals.error.connect(self._on_worker_error)
-        worker.signals.paused.connect(self._on_worker_quota_paused)
+        worker.signals.paused.connect(self._on_worker_paused)
 
         self.active_worker = worker
-        self.logger.info("Starting 12-stage production pipeline for topic: '%s'", topic)
+        self.logger.info(
+            "Starting 12-stage production pipeline for topic: '%s' (Mode: %s)",
+            topic,
+            "Auto-Pause Before Render" if pause_before_render else "Auto-Render Full",
+        )
         self.thread_pool.start(worker)
 
     @Slot(list, int)
@@ -521,6 +835,7 @@ class MainWindow(QMainWindow):
             self.active_worker.request_resume()
             self.is_paused = False
             self.pause_btn.setText("Pause")
+            self.stage_label.setText("Current Stage: Resuming Visual Render...")
             self.logger.info("Production resumed by user.")
 
     @Slot()
@@ -574,6 +889,7 @@ class MainWindow(QMainWindow):
             self.preview_tabs.setCurrentWidget(self.script_preview)
         elif key == "storyboard_preview":
             self.storyboard_preview.setPlainText(content)
+            self._refresh_flow_bridge_table()
         elif key == "thumbnail_preview":
             self._display_thumbnail(Path(content))
 
@@ -582,6 +898,8 @@ class MainWindow(QMainWindow):
         self.generate_btn.setEnabled(True)
         self.pause_btn.setEnabled(False)
         self.cancel_btn.setEnabled(False)
+        self.is_paused = False
+        self.pause_btn.setText("Pause")
         self.active_worker = None
         self.latest_output_dir = Path(output_dir)
         self.output_path_label.setText(f"Output Folder: {self.latest_output_dir}")
@@ -600,20 +918,31 @@ class MainWindow(QMainWindow):
         self.generate_btn.setEnabled(True)
         self.pause_btn.setEnabled(False)
         self.cancel_btn.setEnabled(False)
+        self.is_paused = False
+        self.pause_btn.setText("Pause")
         self.active_worker = None
         self.stage_label.setText("Current Stage: Error")
         self.logger.error("Pipeline error: %s", err_msg)
         QMessageBox.critical(self, "Production Error", err_msg)
 
     @Slot(str)
-    def _on_worker_quota_paused(self, msg: str) -> None:
-        self.generate_btn.setEnabled(True)
-        self.pause_btn.setEnabled(False)
-        self.cancel_btn.setEnabled(False)
-        self.active_worker = None
-        self.stage_label.setText("Current Stage: Paused (Free-Tier Quota Reached)")
-        self.logger.warning(msg)
-        QMessageBox.warning(self, "Free-Tier Quota Reached", msg)
+    def _on_worker_paused(self, msg: str) -> None:
+        if "Auto-Pause" in msg and self.active_worker is not None:
+            self.is_paused = True
+            self.pause_btn.setEnabled(True)
+            self.pause_btn.setText("Resume")
+            self.stage_label.setText("Current Stage: Paused (Siapkan Aset Flow, lalu klik Resume)")
+            self.logger.info(msg)
+            self.tabs.setCurrentWidget(self.flow_tab)
+            QMessageBox.information(self, "Siap Mengisi Aset Google Flow", msg)
+        else:
+            self.generate_btn.setEnabled(True)
+            self.pause_btn.setEnabled(False)
+            self.cancel_btn.setEnabled(False)
+            self.active_worker = None
+            self.stage_label.setText("Current Stage: Paused (Free-Tier Quota Reached)")
+            self.logger.warning(msg)
+            QMessageBox.warning(self, "Free-Tier Quota Reached", msg)
 
     @Slot()
     def _on_open_output_folder(self) -> None:
@@ -625,3 +954,12 @@ class MainWindow(QMainWindow):
             subprocess.run(["open", str(target)], check=False)
         else:
             subprocess.run(["xdg-open", str(target)], check=False)
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        """Ensure paused or running worker threads unblock cleanly when window closes."""
+        if self.active_worker is not None:
+            self.active_worker.request_cancel()
+            self.active_worker.request_resume()
+        if hasattr(self, "_flow_watch_timer"):
+            self._flow_watch_timer.stop()
+        event.accept()

@@ -67,13 +67,28 @@ class AnimationEngine:
         self._bg_cache[key] = img
         return img.copy()
 
-    def _find_optional_flow_asset(self, scene_id: str) -> Optional[Path]:
-        if not self.flow_imports_dir.exists():
+    def _find_optional_flow_asset(self, scene_id: str, scene_number: Optional[int] = None) -> Optional[Path]:
+        """Search project-scoped flow_imports subfolder first, supporting ordered naming space."""
+        if not self.flow_imports_dir or not self.flow_imports_dir.exists():
             return None
-        for ext in ("*.png", "*.jpg", "*.jpeg"):
-            matches = sorted(self.flow_imports_dir.glob(f"{scene_id}*{ext[1:]}"))
-            if matches:
-                return matches[0]
+
+        # Extract numeric index from scene_id (e.g., 'scene_01' -> 1) if scene_number not passed
+        if scene_number is None:
+            digits = "".join(ch for ch in scene_id if ch.isdigit())
+            scene_number = int(digits) if digits else 0
+
+        ordered_prefix = f"{scene_number:02d}_{scene_id}" if scene_number > 0 else scene_id
+        patterns = [
+            f"{ordered_prefix}.*",
+            f"{scene_id}.*",
+            f"{scene_number:02d}_*.*" if scene_number > 0 else f"{scene_id}*.*",
+            f"{scene_id}*.*",
+        ]
+        valid_exts = {".png", ".jpg", ".jpeg", ".webp"}
+        for pat in patterns:
+            for match in sorted(self.flow_imports_dir.glob(pat)):
+                if match.suffix.lower() in valid_exts:
+                    return match
         return None
 
     @staticmethod
