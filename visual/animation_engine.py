@@ -1,4 +1,4 @@
-"""1920x1080 30 FPS Kok Bisa-inspired Chibi story-scene & data-visualization compositor."""
+"""1920x1080 30 FPS action-driven Chibi story compositor & anatomical/data visualizer."""
 
 import math
 from pathlib import Path
@@ -19,7 +19,7 @@ def ease_out_back(t: float) -> float:
 
 
 class AnimationEngine:
-    """Composites story-driven Chibi illustrations for narrative scenes and crisp charts for data scenes."""
+    """Composites dynamic Chibi acting sequences, anatomical cross-sections, and data cards."""
 
     def __init__(
         self,
@@ -41,10 +41,10 @@ class AnimationEngine:
             return self._bg_cache[key].copy()
 
         themes = [
-            ((24, 38, 72), (37, 63, 118), (56, 189, 248)),
-            ((30, 34, 68), (58, 52, 128), (250, 204, 21)),
-            ((20, 48, 58), (28, 84, 96), (52, 211, 153)),
-            ((34, 30, 62), (76, 48, 112), (244, 114, 182)),
+            ((22, 36, 70), (38, 68, 128), (56, 189, 248)),
+            ((28, 32, 68), (62, 54, 134), (250, 204, 21)),
+            ((18, 46, 58), (28, 88, 102), (52, 211, 153)),
+            ((36, 28, 64), (82, 48, 118), (244, 114, 182)),
         ]
         top_c, mid_c, accent_c = themes[scene_number % len(themes)]
 
@@ -61,7 +61,7 @@ class AnimationEngine:
         for gy in range(0, self.height, 120):
             draw.line([(0, gy), (self.width, gy)], fill=(255, 255, 255, 10), width=2)
 
-        draw.ellipse([-260, 820, 1180, 1340], fill=(accent_c[0], accent_c[1], accent_c[2], 32))
+        draw.ellipse([-260, 820, 1180, 1340], fill=(accent_c[0], accent_c[1], accent_c[2], 36))
         draw.ellipse([740, 850, 2240, 1380], fill=(15, 23, 42, 95))
 
         self._bg_cache[key] = img
@@ -95,17 +95,110 @@ class AnimationEngine:
 
     @staticmethod
     def _detect_story_motif(scene: StoryboardScene) -> str:
-        """Infer visual story illustration theme from narration & visual description."""
         blob = f"{scene.narration_segment} {scene.visual_description} {scene.chapter_title}".lower()
-        if any(k in blob for k in ("slushie", "ice", "cold", "freeze", "sip", "drink", "summer")):
+        if any(k in blob for k in ("slushie", "ice", "cold", "freeze", "sip", "drink", "summer", "gulp")):
             return "cold_stimulus"
-        if any(k in blob for k in ("brain", "nerve", "trigeminal", "blood", "vessel", "artery", "pain", "signal")):
+        if any(k in blob for k in ("brain", "nerve", "trigeminal", "blood", "vessel", "artery", "pain", "palate", "forehead")):
             return "brain_nerve"
-        if any(k in blob for k in ("study", "experiment", "scientist", "research", "percent", "data")):
+        if any(k in blob for k in ("warm", "tongue", "water", "stop", "relief", "fix", "cure", "trick")):
+            return "warm_relief"
+        if any(k in blob for k in ("study", "experiment", "scientist", "research", "percent", "data", "migraine")):
             return "experiment_lab"
         return "curiosity_story"
 
-    def _draw_story_illustration_stage(
+    def _draw_anatomical_head_diagram(
+        self,
+        canvas: Image.Image,
+        scene: StoryboardScene,
+        progress: float,
+        t_seconds: float,
+    ) -> None:
+        """Draw a stylized head cross-section showing palate cooling -> trigeminal nerve -> forehead referred pain."""
+        draw = ImageDraw.Draw(canvas, "RGBA")
+        cx, cy = 1280, 490
+        pulse = 1.0 + 0.05 * math.sin(t_seconds * 5.0)
+
+        # Stylized translucent head profile silhouette
+        draw.ellipse(
+            [cx - 210, cy - 260, cx + 220, cy + 210],
+            fill=(248, 250, 252, 34),
+            outline=(148, 163, 184, 180),
+            width=4,
+        )
+        # Jaw / mouth profile cutout
+        draw.rounded_rectangle(
+            [cx - 235, cy + 20, cx - 60, cy + 160],
+            radius=36,
+            fill=(248, 250, 252, 34),
+            outline=(148, 163, 184, 180),
+            width=4,
+        )
+
+        # Brain organ inside skull
+        b_rad = int(135 * pulse)
+        draw.ellipse(
+            [cx - 80, cy - 215, cx + 165, cy - 15],
+            fill=(244, 114, 182, 225),
+            outline=(255, 255, 255, 230),
+            width=4,
+        )
+
+        # Roof of mouth (Palate) cold spot
+        palate_pt = (cx - 145, cy + 55)
+        forehead_pt = (cx - 155, cy - 135)
+        ganglion_pt = (cx - 45, cy - 30)
+
+        # Glowing cold blue zone on palate
+        cold_r = int(28 + 10 * math.sin(t_seconds * 6.0))
+        draw.ellipse(
+            [palate_pt[0] - cold_r, palate_pt[1] - cold_r, palate_pt[0] + cold_r, palate_pt[1] + cold_r],
+            fill=(56, 189, 248, 235),
+            outline=(224, 242, 254, 255),
+            width=3,
+        )
+
+        # Trigeminal nerve pathway: Palate -> Ganglion -> Forehead
+        draw.line([palate_pt, ganglion_pt, forehead_pt], fill=(250, 204, 21, 255), width=8)
+        draw.ellipse(
+            [ganglion_pt[0] - 16, ganglion_pt[1] - 16, ganglion_pt[0] + 16, ganglion_pt[1] + 16],
+            fill=(250, 204, 21, 255),
+            outline=(15, 23, 42, 255),
+            width=3,
+        )
+
+        # Animated nerve signal spark traveling from palate to forehead
+        sig_t = (t_seconds * 1.4) % 1.0
+        if sig_t < 0.5:
+            u = sig_t * 2.0
+            sx = int(palate_pt[0] + (ganglion_pt[0] - palate_pt[0]) * u)
+            sy = int(palate_pt[1] + (ganglion_pt[1] - palate_pt[1]) * u)
+        else:
+            u = (sig_t - 0.5) * 2.0
+            sx = int(ganglion_pt[0] + (forehead_pt[0] - ganglion_pt[0]) * u)
+            sy = int(ganglion_pt[1] + (forehead_pt[1] - ganglion_pt[1]) * u)
+        draw.ellipse([sx - 13, sy - 13, sx + 13, sy + 13], fill=(239, 68, 68, 255))
+
+        # Forehead referred-pain flash ring
+        pain_r = int(34 + 14 * abs(math.sin(t_seconds * 7.0)))
+        draw.ellipse(
+            [forehead_pt[0] - pain_r, forehead_pt[1] - pain_r, forehead_pt[0] + pain_r, forehead_pt[1] + pain_r],
+            outline=(248, 113, 113, 245),
+            width=5,
+        )
+
+        # Clean anatomical callout tags
+        tag_font = load_ui_font(26, bold=True)
+        callouts = [
+            (forehead_pt[0] - 250, forehead_pt[1] - 24, "Referred Pain (Forehead)"),
+            (palate_pt[0] - 250, palate_pt[1] + 12, "Cold Palate Trigger"),
+            (ganglion_pt[0] + 35, ganglion_pt[1] - 18, "Trigeminal Nerve"),
+        ]
+        for tx, ty, label in callouts:
+            bw = len(label) * 14 + 34
+            draw.rounded_rectangle([tx, ty, tx + bw, ty + 48], radius=24, fill=(15, 23, 42, 225), outline=(250, 204, 21, 210), width=2)
+            draw.text((tx + 17, ty + 10), label, fill=(248, 250, 252, 255), font=tag_font)
+
+    def _draw_story_action_stage(
         self,
         canvas: Image.Image,
         scene: StoryboardScene,
@@ -113,102 +206,83 @@ class AnimationEngine:
         progress: float,
         t_seconds: float,
     ) -> None:
-        """Draw full-stage story visuals illustrating what is happening instead of a static prompter box."""
-        draw = ImageDraw.Draw(canvas, "RGBA")
-        cx, cy = 1260, 460
-        pulse = 1.0 + 0.06 * math.sin(t_seconds * 4.5)
+        """Render dynamic visual events matching what the Chibi character is currently acting out."""
+        if motif == "brain_nerve":
+            self._draw_anatomical_head_diagram(canvas, scene, progress, t_seconds)
+            return
 
-        # Glowing circular story spotlight (no white presentation card!)
-        for r, alpha in [(310, 26), (225, 42), (145, 65)]:
-            rad = int(r * pulse)
-            draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(56, 189, 248, alpha))
+        draw = ImageDraw.Draw(canvas, "RGBA")
+        cx, cy = 1310, 470
 
         if motif == "cold_stimulus":
-            # Animated Ice Crystals & Cold Wave Ripples
-            for ring in range(3):
-                wave_r = int(((t_seconds * 95 + ring * 90) % 280) + 40)
-                fade = max(20, int(190 * (1.0 - wave_r / 320.0)))
-                draw.ellipse(
-                    [cx - wave_r, cy - wave_r, cx + wave_r, cy + wave_r],
-                    outline=(125, 211, 252, fade),
-                    width=5,
-                )
-            # Giant stylized icy drink / snowflake emblem
-            for arm in range(6):
-                ang = math.radians(arm * 60 + t_seconds * 18.0)
-                ex = int(cx + math.cos(ang) * 145)
-                ey = int(cy + math.sin(ang) * 145)
-                draw.line([(cx, cy), (ex, ey)], fill=(224, 242, 254, 235), width=10)
-                draw.ellipse([ex - 14, ey - 14, ex + 14, ey + 14], fill=(56, 189, 248, 255))
+            if progress < 0.42:
+                # Phase 1: Refreshing icy slushie & summer sun vibes while sipping
+                draw.ellipse([cx - 120, cy - 120, cx + 120, cy + 120], fill=(56, 189, 248, 55))
+                for ring in range(2):
+                    r = 140 + ring * 55 + int(math.sin(t_seconds * 4.0) * 10)
+                    draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(125, 211, 252, 130), width=4)
+            else:
+                # Phase 2 (>42%): Sudden Brain Freeze shockwave & frost burst!
+                for ring in range(3):
+                    wave_r = int(((t_seconds * 140 + ring * 95) % 310) + 45)
+                    fade = max(25, int(225 * (1.0 - wave_r / 355.0)))
+                    draw.ellipse(
+                        [cx - wave_r, cy - wave_r, cx + wave_r, cy + wave_r],
+                        outline=(125, 211, 252, fade),
+                        width=6,
+                    )
+                for arm in range(6):
+                    ang = math.radians(arm * 60 + t_seconds * 35.0)
+                    ex = int(cx + math.cos(ang) * 165)
+                    ey = int(cy + math.sin(ang) * 165)
+                    draw.line([(cx, cy), (ex, ey)], fill=(224, 242, 254, 245), width=11)
+                    draw.ellipse([ex - 16, ey - 16, ex + 16, ey + 16], fill=(56, 189, 248, 255))
 
-        elif motif == "brain_nerve":
-            # Animated Stylized Brain Lobes + Firing Nerve Lightning Bolt
-            lobe_r = int(125 * pulse)
-            draw.ellipse(
-                [cx - lobe_r - 35, cy - lobe_r + 10, cx + 25, cy + lobe_r - 10],
-                fill=(244, 114, 182, 235),
-                outline=(255, 255, 255, 210),
-                width=4,
-            )
-            draw.ellipse(
-                [cx - 25, cy - lobe_r, cx + lobe_r + 40, cy + lobe_r],
-                fill=(236, 72, 153, 235),
-                outline=(255, 255, 255, 210),
-                width=4,
-            )
-            # Pulsing nerve signal bolt shooting up to brain
-            bolt_y = int(math.sin(t_seconds * 9.0) * 10)
-            draw.polygon(
-                [
-                    (cx - 20, cy + 190 + bolt_y),
-                    (cx + 28, cy + 75 + bolt_y),
-                    (cx - 6, cy + 75 + bolt_y),
-                    (cx + 34, cy - 35 + bolt_y),
-                    (cx - 32, cy + 95 + bolt_y),
-                    (cx + 4, cy + 95 + bolt_y),
-                ],
-                fill=(250, 204, 21, 255),
-                outline=(15, 23, 42, 255),
-            )
+        elif motif == "warm_relief":
+            # Warm sun waves melting away ice cube
+            for ring in range(3):
+                wr = int(((t_seconds * 95 + ring * 85) % 270) + 50)
+                fade = max(25, int(210 * (1.0 - wr / 320.0)))
+                draw.ellipse([cx - wr, cy - wr, cx + wr, cy + wr], outline=(251, 191, 36, fade), width=6)
+            draw.ellipse([cx - 95, cy - 95, cx + 95, cy + 95], fill=(245, 158, 11, 240))
+            draw.ellipse([cx - 65, cy - 65, cx + 65, cy + 65], fill=(254, 240, 138, 255))
 
         elif motif == "experiment_lab":
-            # Animated Bubbling Science Flask + Comparison Magnifier
             draw.polygon(
-                [(cx - 35, cy - 130), (cx + 35, cy - 130), (cx + 125, cy + 130), (cx - 125, cy + 130)],
-                fill=(52, 211, 153, 215),
-                outline=(255, 255, 255, 230),
+                [(cx - 38, cy - 135), (cx + 38, cy - 135), (cx + 130, cy + 135), (cx - 130, cy + 135)],
+                fill=(52, 211, 153, 225),
+                outline=(255, 255, 255, 240),
             )
-            for b_i in range(6):
-                by = int(cy + 100 - ((t_seconds * 85 + b_i * 42) % 210))
-                bx = int(cx + math.sin(t_seconds * 3.0 + b_i) * 45)
+            for b_i in range(7):
+                by = int(cy + 105 - ((t_seconds * 95 + b_i * 38) % 220))
+                bx = int(cx + math.sin(t_seconds * 3.2 + b_i) * 48)
                 br = 10 + (b_i % 3) * 5
-                draw.ellipse([bx - br, by - br, bx + br, by + br], fill=(209, 250, 229, 220))
+                draw.ellipse([bx - br, by - br, bx + br, by + br], fill=(209, 250, 229, 235))
 
         else:
-            # Curiosity Orbiting Thought Bubbles & Question Emblem
-            q_font = load_ui_font(150, bold=True)
-            bob_q = int(math.sin(t_seconds * 3.5) * 14)
-            draw.text((cx - 42, cy - 95 + bob_q), "?", fill=(250, 204, 21, 245), font=q_font)
+            q_font = load_ui_font(160, bold=True)
+            bob_q = int(math.sin(t_seconds * 3.8) * 16)
+            draw.text((cx - 45, cy - 100 + bob_q), "?", fill=(250, 204, 21, 250), font=q_font)
 
-        # Floating clean keyword pills (maximum 2 concise callouts, zero slide boxes)
+        # Floating concise story labels (max 2)
         pill_font = load_ui_font(30, bold=True)
         keywords = [k.strip() for k in scene.on_screen_text if k.strip()][:2]
-        pill_positions = [(880, 170), (1320, 720)]
+        pill_positions = [(950, 160), (1260, 755)]
         for idx, kw in enumerate(keywords):
             if progress < idx * 0.25:
                 continue
             px, py = pill_positions[idx]
-            py_anim = py + int(math.sin(t_seconds * 2.5 + idx) * 8)
-            short_kw = kw[:26]
-            box_w = len(short_kw) * 16 + 48
+            py_anim = py + int(math.sin(t_seconds * 2.8 + idx) * 8)
+            short_kw = kw[:28]
+            box_w = len(short_kw) * 16 + 52
             draw.rounded_rectangle(
-                [px, py_anim, px + box_w, py_anim + 64],
-                radius=32,
-                fill=(15, 23, 42, 220),
-                outline=(250, 204, 21, 220),
+                [px, py_anim, px + box_w, py_anim + 66],
+                radius=33,
+                fill=(15, 23, 42, 228),
+                outline=(250, 204, 21, 235),
                 width=3,
             )
-            draw.text((px + 24, py_anim + 14), short_kw, fill=(248, 250, 252, 255), font=pill_font)
+            draw.text((px + 26, py_anim + 15), short_kw, fill=(248, 250, 252, 255), font=pill_font)
 
     def _draw_channel_opening_bumper(
         self,
@@ -218,7 +292,6 @@ class AnimationEngine:
         progress: float,
         t_seconds: float,
     ) -> None:
-        """Render the consistent 3.5-second FizzleTheory opening screen."""
         draw = ImageDraw.Draw(canvas, "RGBA")
         eased = ease_out_back(min(1.0, progress * 1.6))
         cx, cy = self.width // 2, self.height // 2 - 40
@@ -226,11 +299,7 @@ class AnimationEngine:
         for idx, base_r in enumerate((190, 270, 350)):
             r = int(base_r * max(0.2, 0.4 + 0.6 * eased))
             alpha = max(30, 140 - idx * 35)
-            draw.ellipse(
-                [cx - r, cy - r, cx + r, cy + r],
-                outline=(56, 189, 248, alpha),
-                width=4,
-            )
+            draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(56, 189, 248, alpha), width=4)
 
         for angle_deg in (-30, 30, 90):
             rad = math.radians(angle_deg + t_seconds * 45.0)
@@ -256,6 +325,7 @@ class AnimationEngine:
                 expression="happy",
                 is_speaking=False,
                 pointing=True,
+                action_pose="talking",
             )
 
         brand_font = load_ui_font(68, bold=True)
@@ -270,18 +340,8 @@ class AnimationEngine:
                 width=4,
             )
             if progress > 0.22:
-                draw.text(
-                    (cx - 265, cy - 54),
-                    "FIZZLETHEORY",
-                    fill=(250, 204, 21, 255),
-                    font=brand_font,
-                )
-                draw.text(
-                    (cx - 220, cy + 32),
-                    "Curiosity, with a Twist!",
-                    fill=(248, 250, 252, 255),
-                    font=sub_font,
-                )
+                draw.text((cx - 265, cy - 54), "FIZZLETHEORY", fill=(250, 204, 21, 255), font=brand_font)
+                draw.text((cx - 220, cy + 32), "Curiosity, with a Twist!", fill=(248, 250, 252, 255), font=sub_font)
 
     def _draw_outro_cta_overlay(
         self,
@@ -323,18 +383,17 @@ class AnimationEngine:
         duration_seconds: float,
         is_final_scene: bool = False,
     ) -> Image.Image:
-        """Render a single 1920x1080 frame alternating between full story illustrations and data visuals."""
         progress = min(1.0, max(0.0, t_seconds / max(0.1, duration_seconds)))
         eased_in = ease_out_back(min(1.0, progress * 3.2))
 
         canvas = self._get_modern_studio_background(scene.visual_style, scene.scene_number)
         draw = ImageDraw.Draw(canvas, "RGBA")
 
-        for p_idx in range(12):
-            px = int((p_idx * 167 + t_seconds * (14 + p_idx % 3 * 5)) % self.width)
-            py = int((p_idx * 97 + math.sin(t_seconds * 0.8 + p_idx) * 22) % self.height)
+        for p_idx in range(14):
+            px = int((p_idx * 167 + t_seconds * (16 + p_idx % 3 * 6)) % self.width)
+            py = int((p_idx * 97 + math.sin(t_seconds * 0.9 + p_idx) * 24) % self.height)
             r = 8 + (p_idx % 4) * 6
-            draw.ellipse([px - r, py - r, px + r, py + r], fill=(255, 255, 255, 22))
+            draw.ellipse([px - r, py - r, px + r, py + r], fill=(255, 255, 255, 24))
 
         primary_char = self._select_primary_character(scene, characters)
 
@@ -345,12 +404,30 @@ class AnimationEngine:
         is_cartoon_story = scene.visual_style == "cartoon_storytelling"
         motif = self._detect_story_motif(scene)
 
-        if progress < 0.30:
-            expr = "curious"
-        elif progress < 0.72:
-            expr = "surprised" if "!" in scene.narration_segment else "curious"
-        else:
-            expr = "happy"
+        # Determine dynamic acting pose & camera framing based on narrative action!
+        action_pose = "talking"
+        char_x = 460 if is_cartoon_story else 290
+        char_scale = 1.40 if is_cartoon_story else 1.08
+
+        if is_cartoon_story:
+            if motif == "cold_stimulus":
+                if progress < 0.42:
+                    action_pose = "sipping_cold"
+                    char_x = 520
+                    char_scale = 1.48
+                else:
+                    # Sudden camera push-in & head-clutching shock reaction!
+                    action_pose = "brain_freeze_shock"
+                    char_x = 580
+                    char_scale = 1.62
+            elif motif == "warm_relief":
+                action_pose = "relief_sip"
+                char_x = 500
+                char_scale = 1.45
+            elif motif == "brain_nerve":
+                action_pose = "talking"
+                char_x = 340
+                char_scale = 1.24
 
         flow_asset = self._find_optional_flow_asset(scene.scene_id)
         if flow_asset is not None:
@@ -360,10 +437,8 @@ class AnimationEngine:
             except Exception:
                 pass
         elif is_cartoon_story:
-            # Full-stage dynamic story illustration (no white prompter card)
-            self._draw_story_illustration_stage(canvas, scene, motif, progress, t_seconds)
+            self._draw_story_action_stage(canvas, scene, motif, progress, t_seconds)
         else:
-            # Data visualization, charts, and structured scientific diagrams
             panel_size = (1240, 740)
             slide_offset_x = int((1.0 - min(1.0, eased_in)) * 75)
             info_panel = self.info_engine.render_infographic_panel(
@@ -374,20 +449,18 @@ class AnimationEngine:
             canvas.alpha_composite(info_panel, dest=(600 + slide_offset_x, 145))
 
         if primary_char is not None:
-            char_x = int((430 if is_cartoon_story else 290) - (1.0 - min(1.0, eased_in)) * 55)
-            char_scale = 1.36 if is_cartoon_story else 1.08
-            prop_name = "slushie" if (is_cartoon_story and motif == "cold_stimulus") else ""
+            enter_x = int(char_x - (1.0 - min(1.0, eased_in)) * 85)
             self.char_engine.draw_character(
                 canvas=canvas,
                 profile=primary_char,
-                center_x=char_x,
-                bottom_y=1025,
+                center_x=enter_x,
+                bottom_y=1030,
                 scale=char_scale,
                 t_seconds=t_seconds,
-                expression=expr,
-                is_speaking=True,
-                pointing=not is_cartoon_story,
-                holding_prop=prop_name,
+                expression="surprised" if action_pose == "brain_freeze_shock" else ("happy" if action_pose == "relief_sip" else "curious"),
+                is_speaking=action_pose not in ("sipping_cold", "brain_freeze_shock"),
+                pointing=not is_cartoon_story or motif == "brain_nerve",
+                action_pose=action_pose,
             )
 
         if is_final_scene or "outro" in scene.chapter_title.lower():

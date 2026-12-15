@@ -151,11 +151,11 @@ class AudioMixer:
         music_bus = np.zeros(total_samples, dtype=np.float64)
         m_len = min(total_samples, len(music_data))
 
-        # Smooth speech energy envelope: drops music to 4.5% when narrator speaks, rises to 18% on pauses/bumper
-        window = int(SAMPLE_RATE * 0.18)
+        # Smooth speech energy envelope: keeps music warm at 14% during speech, rises to 30% on pauses/bumper
+        window = int(SAMPLE_RATE * 0.22)
         kernel = np.ones(window) / float(window)
         speech_env = np.convolve(np.abs(narration_bus), kernel, mode="same")
-        duck_gain = np.where(speech_env > 0.018, 0.045, 0.18)
+        duck_gain = np.where(speech_env > 0.018, 0.14, 0.30)
         music_bus[:m_len] = music_data[:m_len] * duck_gain[:m_len]
 
         # Mix buses with clear narrator priority and soft peak limiter
