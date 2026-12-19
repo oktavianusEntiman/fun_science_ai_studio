@@ -641,6 +641,18 @@ class MainWindow(QMainWindow):
             "AI Scene Illustrator + Flow Imports (Gaya Kok Bisa?, Video/Gambar Unik)",
             "ai_scene_illustrator",
         )
+        self.anim_engine_combo.addItem(
+            "Hybrid 2.5D Dynamic Engine (Parallax, Kamera Dinamis, 16:9 & 9:16)",
+            "hybrid_2_5d_dynamic",
+        )
+        self.anim_engine_combo.addItem(
+            "Classic Procedural Chibi (Legacy Default)",
+            "classic",
+        )
+        self.anim_engine_combo.addItem(
+            "Auto (Pilih Engine Lokal Gratis Terbaik)",
+            "auto",
+        )
 
         self.free_mode_cb = QCheckBox(
             "Enforce Strict Free-Tier Only Mode (Blocks paid-only models & paid tools)"

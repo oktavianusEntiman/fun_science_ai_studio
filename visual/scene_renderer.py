@@ -14,6 +14,8 @@ from editor.ffmpeg_manager import FFmpegManager
 from visual.animation_engine import AnimationEngine
 from visual.character_engine import CharacterEngine
 from visual.kokbisa_motion_engine import KokBisaMotionEngine
+from visual.engine_registry import AnimationEngineManager
+from visual.hybrid_2_5d_engine import Hybrid25DDynamicEngine
 
 
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -49,10 +51,24 @@ class SceneRenderer:
         self.ffmpeg = ffmpeg_manager or FFmpegManager()
         self.logger = logger or logging.getLogger("fun_science_studio.visual")
         self.char_engine = CharacterEngine(characters_dir or Path("assets/characters"))
+        self.engine_manager = AnimationEngineManager()
+        aspect = '9:16' if height > width else '16:9'
+        resolved = self.engine_manager.resolve_engine(requested_mode=engine_mode, aspect_ratio=aspect)
+        self.engine_mode = resolved.engine_id
         self.kokbisa_engine: Optional[KokBisaMotionEngine] = None
+        self.hybrid_2_5d_engine: Optional[Hybrid25DDynamicEngine] = None
         self.anim_engine: Optional[Any] = None
 
-        if engine_mode == "kokbisa_studio":
+        if self.engine_mode == "hybrid_2_5d_dynamic":
+            assets_root = characters_dir.parent if characters_dir else Path("assets")
+            self.hybrid_2_5d_engine = Hybrid25DDynamicEngine(
+                assets_dir=assets_root,
+                width=width,
+                height=height,
+                fps=fps,
+            )
+            self.logger.info("[Visual] Engine aktif: Hybrid25DDynamicEngine (hybrid_2_5d_dynamic)")
+        elif self.engine_mode == "kokbisa_studio":
             assets_root = characters_dir.parent if characters_dir else Path("assets")
             self.kokbisa_engine = KokBisaMotionEngine(
                 assets_dir=assets_root,
@@ -279,6 +295,15 @@ class SceneRenderer:
                             duration=duration,
                         )
                         proc.stdin.write(frame.tobytes())
+                elif self.hybrid_2_5d_engine is not None:
+                    scene_dict = scene.model_dump() if hasattr(scene, 'model_dump') else dict(scene.__dict__)
+                    for rgb_frame in self.hybrid_2_5d_engine.iter_scene_frames(
+                        scene_dict=scene_dict,
+                        duration_seconds=duration,
+                        scene_wav_path=scene_wav_path,
+                        cancel_check=cancel_check,
+                    ):
+                        proc.stdin.write(rgb_frame.tobytes())
                 elif self.kokbisa_engine is not None:
                     scene_dict = scene.model_dump() if hasattr(scene, "model_dump") else dict(scene.__dict__)
                     for rgb_frame in self.kokbisa_engine.iter_scene_frames(

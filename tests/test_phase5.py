@@ -1,4 +1,4 @@
-"""Unit tests for Phase 5 Video Engine: SRT timing, non-overlapping cues, and FFmpeg assembly."""
+﻿"""Unit tests for Phase 5 Video Engine: SRT timing, non-overlapping cues, and FFmpeg assembly."""
 
 from pathlib import Path
 from ai.storyboard_generator import CharacterProfile, StoryboardPackage, StoryboardScene
@@ -87,7 +87,7 @@ def test_end_to_end_short_scene_render_and_mux(tmp_path: Path) -> None:
 
     renderer = SceneRenderer(width=1920, height=1080, fps=30, characters_dir=tmp_path / "chars")
     clips = renderer.render_all_scenes(sb, tmp_path / "scenes", scene_durations={"scene_01": 2.0})
-    assert len(clips) == 1 and clips[0].exists()
+    assert len(clips) == 2 and all(c.exists() for c in clips) and clips[-1].name == "scene_99_outro_cta.mp4"
 
     sm = SoundManager(music_dir=tmp_path / "music", sfx_dir=tmp_path / "sfx")
     wav_path = sm.generate_ambient_bed(5.0, tmp_path / "master.wav")
