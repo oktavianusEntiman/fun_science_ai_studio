@@ -232,7 +232,7 @@ Return strictly valid JSON:
             prompt=prompt,
             stage="Generating Storyboard",
             temperature=0.45,
-            max_output_tokens=8192,
+            max_output_tokens=16384,
         )
 
         # Enforce exact timing & narration alignment from the parsed script sections

@@ -1,4 +1,4 @@
-"""Main desktop window for Fun Science & Explainers AI Studio."""
+﻿"""Main desktop window for Fun Science & Explainers AI Studio."""
 
 import json
 import os
@@ -12,6 +12,7 @@ from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFileDialog,
     QComboBox,
     QFormLayout,
     QGroupBox,
@@ -37,6 +38,7 @@ from config.model_config import get_allowed_models
 from config.settings import AppSettings, save_env_settings
 from core.logger import setup_logger
 from core.project_manager import PRODUCTION_STAGES, ProjectManager
+from integrations.handoff_loader import load_studio_handoff
 from gui.workers import ConnectionTestWorker, FullProductionWorker
 from thumbnail.thumbnail_generator import ThumbnailGenerator
 
@@ -85,6 +87,54 @@ class MainWindow(QMainWindow):
             "Application initialized. Free-Only Cost Guardrail: %s",
             self.settings.free_only_mode,
         )
+
+    @Slot()
+    def _on_topic_text_changed(self, text: str) -> None:
+        if self.active_handoff_path is not None:
+            try:
+                brief = load_studio_handoff(self.active_handoff_path)
+                if text.strip() != brief.selected_title.strip():
+                    self.active_handoff_path = None
+            except Exception:
+                self.active_handoff_path = None
+        self._refresh_flow_bridge_table()
+
+    @Slot()
+    def _on_import_handoff_clicked(self) -> None:
+        default_dir = str(Path(r"D:\Kaisar\Project\fizzletheory-intelligence\reports\studio_handoff"))
+        if not Path(default_dir).exists():
+            default_dir = str(Path.home() / "Downloads")
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Pilih File Paket Produksi JSON (FizzleTheory Intelligence)",
+            default_dir,
+            "Intelligence Handoff JSON (*.json)",
+        )
+        if not file_path:
+            return
+        try:
+            brief = load_studio_handoff(file_path)
+            self.topic_input.blockSignals(True)
+            self.topic_input.setText(brief.selected_title)
+            self.topic_input.blockSignals(False)
+            self.active_handoff_path = Path(file_path)
+            self._refresh_flow_bridge_table()
+            self.logger.info(
+                "Loaded FizzleTheory Intelligence JSON: '%s' (Score: %s, Tags: %d) -> Stage 3 & Stage 10 SEO akan otomatis memakai paket riset ini!",
+                brief.selected_title,
+                brief.opportunity_score,
+                len(brief.tags),
+            )
+            QMessageBox.information(
+                self,
+                "Intelligence Brief Dimuat",
+                f"Judul: {brief.selected_title}\n"
+                f"Skor Peluang: {brief.opportunity_score}/100 ({brief.confidence_level})\n"
+                f"Tags SEO: {len(brief.tags)} tags siap pakai\n\n"
+                "Klik 'Generate Video' untuk memulai produksi (Tahap Title & SEO akan otomatis memakai data JSON ini).",
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Gagal Memuat Handoff JSON", str(exc))
 
     def _to_project_slug(self, text: str) -> str:
         if hasattr(self, "project_manager") and hasattr(self.project_manager, "slugify"):
@@ -173,7 +223,7 @@ class MainWindow(QMainWindow):
         self.topic_input = QLineEdit()
         self.topic_input.setPlaceholderText("e.g., Why Do We Get Brain Freeze?")
         self.topic_input.setMinimumHeight(36)
-        self.topic_input.textChanged.connect(lambda _: self._refresh_flow_bridge_table())
+        self.topic_input.textChanged.connect(self._on_topic_text_changed)
 
         self.generate_btn = QPushButton("Generate Video")
         self.generate_btn.setMinimumHeight(36)
@@ -192,7 +242,15 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._on_cancel_clicked)
 
+        self.import_handoff_btn = QPushButton("Import Intelligence JSON")
+        self.import_handoff_btn.setMinimumHeight(36)
+        self.import_handoff_btn.setStyleSheet(
+            "background-color: #0f766e; color: white; font-weight: bold; padding: 0 12px;"
+        )
+        self.import_handoff_btn.clicked.connect(self._on_import_handoff_clicked)
+
         top_row.addWidget(self.topic_input, stretch=4)
+        top_row.addWidget(self.import_handoff_btn)
         top_row.addWidget(self.generate_btn)
         top_row.addWidget(self.pause_btn)
         top_row.addWidget(self.cancel_btn)
@@ -414,7 +472,7 @@ class MainWindow(QMainWindow):
             snum = int(sc.get("scene_number", idx + 1))
             naming_id = f"{snum:02d}_{sid}"
             already_has = any(
-                flow_dir.glob(f"{pat}{ext}")
+                list(flow_dir.glob(f"{pat}{ext}"))
                 for pat in (naming_id, sid, f"{snum:02d}_*")
                 for ext in valid_exts
             )
@@ -484,12 +542,12 @@ class MainWindow(QMainWindow):
             narr = sc.get("narration_segment", "")[:220]
 
             has_vid = any(
-                flow_dir.glob(f"{pat}{ext}")
+                list(flow_dir.glob(f"{pat}{ext}"))
                 for pat in (naming_id, sid, f"{snum:02d}_*")
                 for ext in (".mp4", ".webm", ".mov")
             )
             has_img = any(
-                flow_dir.glob(f"{pat}{ext}")
+                list(flow_dir.glob(f"{pat}{ext}"))
                 for pat in (naming_id, sid, f"{snum:02d}_*")
                 for ext in (".png", ".jpg", ".jpeg")
             )
@@ -779,6 +837,7 @@ class MainWindow(QMainWindow):
             client=self.gemini_client,
             project_manager=self.project_manager,
             pause_before_render=pause_before_render,
+            handoff_path=self.active_handoff_path,
         )
         worker.signals.progress.connect(self._on_worker_progress)
         worker.signals.stage_preview.connect(self._on_worker_preview)

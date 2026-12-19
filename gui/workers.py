@@ -11,9 +11,10 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 from ai.gemini_client import GeminiClient, QuotaExhaustedError
 from ai.research_engine import ResearchEngine
 from ai.script_generator import ScriptGenerator
-from ai.seo_generator import SeoGenerator
+from ai.seo_generator import SeoGenerator, SeoMetadataPackage, ThumbnailConcept, YoutubePolicyNotes
 from ai.storyboard_generator import StoryboardGenerator
-from ai.title_generator import TitleGenerator
+from ai.title_generator import TitleCandidate, TitleGenerator, TitlePackage, TitleScores
+from integrations.handoff_loader import StudioProductionBrief, load_studio_handoff
 from audio.audio_mixer import AudioMixer
 from audio.sound_manager import SoundManager
 from audio.tts_engine import LocalTTSEngine
@@ -28,7 +29,7 @@ from editor.video_builder import VideoBuilder
 from quality.qc_engine import QualityControlEngine
 from thumbnail.thumbnail_generator import ThumbnailGenerator
 from visual.scene_renderer import SceneRenderer
-
+from integrations.handoff_loader import StudioProductionBrief, load_studio_handoff
 
 class WorkerSignals(QObject):
     """Qt signals emitted by background pipeline tasks."""
@@ -65,6 +66,7 @@ class FullProductionWorker(QRunnable):
         client: GeminiClient,
         project_manager: ProjectManager,
         pause_before_render: bool = False,
+        handoff_path: str | Path | None = None,
     ) -> None:
         super().__init__()
         self.topic = topic
@@ -73,6 +75,16 @@ class FullProductionWorker(QRunnable):
         self.project_manager = project_manager
         self.cache = CacheManager(settings.cache_dir)
         self.pause_before_render = pause_before_render
+        self.handoff_brief: StudioProductionBrief | None = (
+            load_studio_handoff(handoff_path) if handoff_path else None
+        )
+        if self.handoff_brief and not self.topic.strip():
+            self.topic = self.handoff_brief.selected_title
+        self.handoff_brief: StudioProductionBrief | None = (
+            load_studio_handoff(handoff_path) if handoff_path else None
+        )
+        if self.handoff_brief and not self.topic.strip():
+            self.topic = self.handoff_brief.selected_title
         self.signals = WorkerSignals()
         self._pause_event = threading.Event()
         self._pause_event.set()
@@ -127,7 +139,40 @@ class FullProductionWorker(QRunnable):
             self.signals.progress.emit(2, total_stages, PRODUCTION_STAGES[2])
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
-            title_pkg = TitleGenerator(self.client, self.cache).run(self.topic, dossier)
+
+            if self.handoff_brief:
+                from ai.title_generator import TitleCandidate, TitlePackage  # sesuaikan nama model jika berbeda
+
+                all_titles = [self.handoff_brief.selected_title] + [
+                    t for t in self.handoff_brief.alternative_titles
+                    if t != self.handoff_brief.selected_title
+                ]
+                default_scores = TitleScores(
+                    curiosity=9,
+                    search_relevance=9,
+                    clarity=9,
+                    audience_appeal=9,
+                    accuracy=10,
+                    click_potential=9,
+                )
+                candidates = [
+                    TitleCandidate(
+                        title=t,
+                        scores=default_scores,
+                        total_score=55 - idx,
+                        rationale="Imported from FizzleTheory Intelligence market & SEO brief.",
+                    )
+                    for idx, t in enumerate(all_titles[:5])
+                ]
+                title_pkg = TitlePackage(
+                    topic=self.topic,
+                    selected_title=self.handoff_brief.selected_title,
+                    selected_index=0,
+                    selection_explanation="Selected by FizzleTheory Intelligence SEO & Opportunity Engine.",
+                    candidates=candidates,
+                )
+            else:
+                title_pkg = TitleGenerator(self.client, self.cache).run(self.topic, dossier)
 
             # Jika pengguna sudah memilih judul lain di titles.json, hormati pilihan tersebut
             existing_titles_file = output_path / "titles.json"
@@ -155,8 +200,14 @@ class FullProductionWorker(QRunnable):
             self.signals.progress.emit(3, total_stages, PRODUCTION_STAGES[3])
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
+
+            script_topic_input = (
+                f"{self.topic}\n\n{self.handoff_brief.to_script_prompt_context()}"
+                if self.handoff_brief
+                else self.topic
+            )
             script = ScriptGenerator(self.client, self.cache).run(
-                topic=self.topic,
+                topic=script_topic_input,
                 selected_title=title_pkg.selected_title,
                 dossier=dossier,
                 target_wpm=self.settings.target_wpm,
@@ -294,9 +345,14 @@ class FullProductionWorker(QRunnable):
             self.signals.progress.emit(9, total_stages, PRODUCTION_STAGES[9])
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
+
             seo = SeoGenerator(self.client, self.cache).run(
                 title_pkg.selected_title, dossier, storyboard
             )
+            if self.handoff_brief:
+                seo_meta = self.handoff_brief.to_seo_metadata_dict()
+                seo.description = seo_meta["description"]
+                seo.tags = seo_meta["tags"]
             seo_summary = (
                 "\n\n--- YOUTUBE DESCRIPTION ---\n"
                 + seo.description

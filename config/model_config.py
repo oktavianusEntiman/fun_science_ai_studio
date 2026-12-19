@@ -1,4 +1,4 @@
-"""Model registry and strict free-tier guardrail definitions."""
+﻿"""Model registry and strict free-tier guardrail definitions."""
 
 from dataclasses import dataclass
 from typing import Dict, List
@@ -32,9 +32,9 @@ SUPPORTED_MODELS: Dict[str, ModelSpec] = {
         recommended_for="Full script writing, structured research, storyboard JSON, SEO",
         max_output_tokens=8192,
     ),
-    "gemini-2.5-flash": ModelSpec(
-        model_id="gemini-2.5-flash",
-        display_name="Gemini 2.5 Flash (Balanced & Free-Tier Eligible)",
+    "gemini-3.5-flash-lite": ModelSpec(
+        model_id="gemini-3.5-flash-lite",
+        display_name="Gemini 3.5 Flash-Lite (Fast & Free-Tier Eligible)",
         free_tier_eligible=True,
         recommended_for="Script writing, structured research, storyboard JSON, SEO",
         max_output_tokens=8192,
@@ -46,9 +46,9 @@ SUPPORTED_MODELS: Dict[str, ModelSpec] = {
         recommended_for="Title ideation, metadata, fast validation checks",
         max_output_tokens=8192,
     ),
-    "gemini-2.5-pro": ModelSpec(
-        model_id="gemini-2.5-pro",
-        display_name="Gemini 2.5 Pro (Complex Reasoning - Tighter Free Quota)",
+    "gemini-3.8-flash": ModelSpec(
+        model_id="gemini-3.8-flash",
+        display_name="Gemini 3.8 Flash (Complex Reasoning - Tighter Free Quota)",
         free_tier_eligible=True,
         recommended_for="Deep scientific fact-checking and complex script structuring",
         max_output_tokens=8192,
@@ -81,3 +81,4 @@ def is_model_allowed(model_id: str, free_only_mode: bool = True) -> bool:
     # Izinkan model teks Gemini standar lainnya yang ada di akun AI Studio user
     # (validasi ketersediaan & kuota tetap ditangani oleh API Gemini)
     return clean_id.startswith("gemini-")
+

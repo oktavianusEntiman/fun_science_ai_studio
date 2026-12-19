@@ -1,4 +1,4 @@
-"""Application settings, directory layout, and environment persistence."""
+﻿"""Application settings, directory layout, and environment persistence."""
 
 import os
 from pathlib import Path
@@ -70,7 +70,7 @@ def load_settings() -> AppSettings:
         thinking_level = "LOW"
 
     anim_mode = _clean_env_val(os.getenv("ANIMATION_ENGINE_MODE"), "procedural_chibi").lower()
-    if anim_mode not in ("procedural_chibi", "ai_scene_illustrator"):
+    if anim_mode not in ("kokbisa_studio", "procedural_chibi", "ai_scene_illustrator"):
         anim_mode = "procedural_chibi"
 
     raw_free_mode = _clean_env_val(os.getenv("FREE_ONLY_MODE"), "true").lower()
