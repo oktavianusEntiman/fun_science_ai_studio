@@ -1,34 +1,21 @@
 """Modern Explainer Studio engine for Fun Science AI Studio.
 
-Delivers professional-grade 2D Flat Vector Motion Graphics and Stylized 3D
-Explainer visuals inspired by channels like Kok Bisa, Kurzgesagt, and Kata Kia.
+Faithfully recreates the visual language of popular Indonesian science shorts:
+1. Kok Bisa Klip (2D stickman, warm peach park sky, sun rays, floating white pills)
+2. Kata Kia (2D flat cartoon, village sky, house, toa pole, Pak RT & Kia, speech bubble)
+3. Kok Bisa 3D (expressive 3D host in button blue torso + smiling 3D atom/metal spheres)
+4. Pak Joko (2D stickman street scene, colorful houses, vendor cart, wok, chalkboard sign)
+5. Kok Bisa Suramadu (2D flat cartoon, twin-pylon red-cable bridge, cargo ship, dual hosts,
+   bold yellow outlined top headline)
 
-Features:
-- High-detail humanoid presenter (stylized hair, articulated joints, clothing layers,
-  expressive gesturing hands, micro-shadows, smooth lip-sync).
-- High-fidelity contextual illustrations:
-  * Bridge: Detailed suspension towers with truss lattice, suspension cable fans,
-    roadway with deck lines, traffic cars, cargo ship with wake, water ripples,
-    distant mountain silhouettes, clouds, and atmospheric lighting.
-  * Sound Waves: Studio condenser mic with pop filter, layered multi-frequency wave,
-    glowing particle sound ripples, frequency bars.
-  * Atom/Physics: Composite shaded nucleus, glowing orbit trails, orbiting electrons
-    with particle sparks, magnetic flux lines.
-  * Volcano: Stratovolcano with rock strata, magma conduit, glowing smoke plume,
-    lava streams, pyroclastic ash clouds.
-  * Earth/Space: Detailed continental coastlines, glowing atmospheric haze, clouds,
-    orbiting satellite, stars, moon.
-  * Brain/Nerve: Detailed gyri/sulci lobe shading, glowing synapse network,
-    impulse sparks, neural connectors.
-- Smart Data Board: High-end glassmorphism card, statistical KPI badges,
-  glowing icons, and beautifully typography-wrapped presentation bullets.
-
-Runs 100% locally at $0 cost using Pillow, NumPy, and Python stdlib.
+Notes:
+- NO spoken-word subtitles are drawn on video frames (subtitles are exported to .srt).
+- Intro, channel bumper (Fizzle Theory), and outro CTA remain fully preserved.
+- Missing scene props are automatically generated with AI based on script/narration context
+  and cached in assets/props/.
 """
 
 from __future__ import annotations
-
-from visual.prop_library_generator import composite_prop_layer, resolve_scene_prop
 
 import json
 import math
@@ -40,6 +27,15 @@ from typing import Callable, Dict, Generator, List, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from visual.prop_library_generator import (
+    composite_prop_layer,
+    resolve_or_generate_scene_prop,
+)
+
+
+INK = (30, 41, 59)        # Crisp dark cartoon outline (#1E293B)
+INK_DEEP = (15, 23, 42)   # Deep black-slate stroke for bold titles (#0F172A)
+
 
 def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     candidates = (
@@ -49,7 +45,7 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFo
     )
     for path in candidates:
         try:
-            return ImageFont.truetype(path, size=size)
+            return ImageFont.truetype(path, size=max(10, int(size)))
         except Exception:
             continue
     return ImageFont.load_default()
@@ -75,12 +71,17 @@ def _shade(rgb: Tuple[int, int, int], factor: float) -> Tuple[int, int, int]:
     )
 
 
-def _blend(c1: Tuple[int, int, int], c2: Tuple[int, int, int], alpha: float) -> Tuple[int, int, int]:
-    return (
-        int(c1[0] * (1.0 - alpha) + c2[0] * alpha),
-        int(c1[1] * (1.0 - alpha) + c2[1] * alpha),
-        int(c1[2] * (1.0 - alpha) + c2[2] * alpha),
-    )
+def _make_vertical_gradient(
+    width: int,
+    height: int,
+    top_rgb: Tuple[int, int, int],
+    bot_rgb: Tuple[int, int, int],
+) -> Image.Image:
+    top = np.array(top_rgb, dtype=np.float32)
+    bot = np.array(bot_rgb, dtype=np.float32)
+    t = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
+    arr = np.repeat((top * (1.0 - t) + bot * t).astype(np.uint8), width, axis=1)
+    return Image.fromarray(arr, mode="RGB")
 
 
 def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> List[str]:
@@ -122,12 +123,51 @@ def _extract_smooth_lip_sync(wav_path: Optional[Path], fps: int, duration_second
         for idx in range(total_frames):
             chunk = data[idx * spvf : (idx + 1) * spvf]
             rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
-            raw_open = min(0.55, rms * 2.2)
+            raw_open = min(0.85, rms * 2.8)
             prev = env[-1] if env else 0.0
-            env.append(prev * 0.76 + raw_open * 0.24)
+            env.append(prev * 0.70 + raw_open * 0.30)
         return env
     except Exception:
         return [0.0] * total_frames
+
+
+def _draw_outlined_text(
+    draw: ImageDraw.ImageDraw,
+    pos: Tuple[int, int],
+    text: str,
+    font: ImageFont.ImageFont,
+    fill: Tuple[int, int, int],
+    stroke_fill: Tuple[int, int, int] = INK_DEEP,
+    stroke_width: int = 5,
+) -> None:
+    draw.text(
+        pos,
+        text,
+        font=font,
+        fill=fill,
+        stroke_width=stroke_width,
+        stroke_fill=stroke_fill,
+    )
+
+
+def _draw_cloud(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    cy: int,
+    scale: float = 1.0,
+    fill: Tuple[int, int, int] = (255, 255, 255),
+) -> None:
+    puffs = [(-44, 6, 30), (-16, -12, 36), (18, -6, 32), (46, 8, 24)]
+    for dx, dy, r in puffs:
+        rr = int(r * scale)
+        x = cx + int(dx * scale)
+        y = cy + int(dy * scale)
+        draw.ellipse([x - rr, y - rr, x + rr, y + rr], fill=fill)
+    draw.rounded_rectangle(
+        [cx - int(56 * scale), cy, cx + int(56 * scale), cy + int(28 * scale)],
+        radius=int(14 * scale),
+        fill=fill,
+    )
 
 
 def _draw_shaded_sphere(
@@ -136,7 +176,7 @@ def _draw_shaded_sphere(
     cy: int,
     radius: int,
     base_color: Tuple[int, int, int],
-    highlight_shift: Tuple[float, float] = (-0.32, -0.32),
+    highlight_shift: Tuple[float, float] = (-0.32, -0.34),
 ) -> None:
     r = max(4, int(radius))
     size = r * 2
@@ -149,9 +189,9 @@ def _draw_shaded_sphere(
 
     lx, ly, lz = -0.45, -0.52, 0.72
     diffuse = np.clip(nx * lx + ny * ly + nz * lz, 0.0, 1.0)
-    light = 0.35 + diffuse * 0.65
+    light = 0.38 + diffuse * 0.62
     hx, hy = nx - highlight_shift[0], ny - highlight_shift[1]
-    spec = np.exp(-(hx * hx + hy * hy) * 14.0) * 0.42
+    spec = np.exp(-(hx * hx + hy * hy) * 14.0) * 0.48
 
     rgba = np.zeros((size, size, 4), dtype=np.uint8)
     for c in range(3):
@@ -163,6 +203,36 @@ def _draw_shaded_sphere(
     base_img.paste(sphere, (cx - r, cy - r), sphere)
 
 
+def _draw_smiling_atom_sphere(
+    base_img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    cy: int,
+    radius: int,
+    color: Tuple[int, int, int],
+    label: str = "",
+) -> None:
+    _draw_shaded_sphere(base_img, cx, cy, radius, color)
+    er = max(2, radius // 8)
+    dx = max(5, int(radius * 0.32))
+    ey = cy - int(radius * 0.08)
+    draw.ellipse([cx - dx - er, ey - er, cx - dx + er, ey + er], fill=INK_DEEP)
+    draw.ellipse([cx + dx - er, ey - er, cx + dx + er, ey + er], fill=INK_DEEP)
+    # Catchlights
+    cr = max(1, er // 2)
+    draw.ellipse([cx - dx - cr, ey - er, cx - dx + cr, ey - er + cr * 2], fill=(255, 255, 255))
+    draw.ellipse([cx + dx - cr, ey - er, cx + dx + cr, ey - er + cr * 2], fill=(255, 255, 255))
+    # Friendly smile arc
+    mw = int(radius * 0.42)
+    mh = int(radius * 0.30)
+    draw.arc([cx - mw, cy - mh // 3, cx + mw, cy + mh + 2], start=15, end=165, fill=INK_DEEP, width=max(2, radius // 11))
+    if label:
+        f_lbl = _load_font(max(14, int(radius * 0.44)), bold=True)
+        lb = draw.textbbox((0, 0), label, font=f_lbl)
+        lw = lb[2] - lb[0]
+        _draw_outlined_text(draw, (cx - lw // 2, cy + radius + 4), label, f_lbl, (248, 250, 252), INK_DEEP, stroke_width=3)
+
+
 def _draw_capsule_limb(
     draw: ImageDraw.ImageDraw,
     p0: Tuple[float, float],
@@ -172,7 +242,7 @@ def _draw_capsule_limb(
     outline: Optional[Tuple[int, int, int]] = None,
     outline_width: int = 0,
 ) -> None:
-    r = thickness // 2
+    r = max(1, thickness // 2)
     if outline and outline_width > 0:
         ow = thickness + outline_width * 2
         orr = ow // 2
@@ -184,6 +254,29 @@ def _draw_capsule_limb(
     draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill=fill)
 
 
+def _clean_display_title(raw_title: str) -> str:
+    t = str(raw_title or "").strip()
+    t = re.sub(
+        r"^(?:cold\s*open\s*hook|cold\s*open|opening\s*hook|hook|intro(?:duction)?|outro|cta|act\s*\d+|scene\s*\d+[a-z]?)\s*[:\-–—|]*\s*",
+        "",
+        t,
+        flags=re.IGNORECASE,
+    )
+    if re.fullmatch(
+        r"(?:cold\s*open\s*hook|cold\s*open|opening\s*hook|hook|intro(?:duction)?|outro|cta|act\s*\d+|scene\s*\d+[a-z]?)",
+        t.strip(),
+        flags=re.IGNORECASE,
+    ):
+        return ""
+    return t.strip()
+
+
+def _clean_char_name(name: str) -> str:
+    if str(name or "").strip().lower() in ("nova", "host", "narrator", "dr. nova"):
+        return ""
+    return str(name or "").strip()
+
+
 def _extract_data_badges(scene_dict: Dict[str, object]) -> List[str]:
     combined = " ".join(
         [
@@ -193,7 +286,7 @@ def _extract_data_badges(scene_dict: Dict[str, object]) -> List[str]:
             " ".join(str(x) for x in (scene_dict.get("key_points") or [])),
         ]
     )
-    pattern = r"\b\d+(?:[.,]\d+)?\s*(?:km|m|cm|mm|menit|min|detik|sec|s|jam|hr|%|°C|°F|Hz|kHz|kg|g|tahun|years|Rp|USD|\$)\b"
+    pattern = r"\b\d+(?:[.,]\d+)?\s*(?:km|m|cm|mm|menit|min|detik|sec|s|jam|hr|%|°C|°F|Hz|kHz|kg|g|tahun|years|Rp|USD|\$|biji|kali|x|×)\b"
     matches = re.findall(pattern, combined, flags=re.IGNORECASE)
     unique: List[str] = []
     for m in matches:
@@ -203,638 +296,996 @@ def _extract_data_badges(scene_dict: Dict[str, object]) -> List[str]:
     return unique[:3]
 
 
-class RichContextIllustrator:
-    """High-end procedural illustration engine covering real-world science concepts."""
+def _extract_short_labels(scene_dict: Dict[str, object]) -> List[str]:
+    """Return 1-2 short floating pill labels (Ref 1 style: 'Keringat', 'Minyak kulit')."""
+    raw = scene_dict.get("on_screen_text") or scene_dict.get("key_points") or []
+    labels: List[str] = []
+    if isinstance(raw, list):
+        for item in raw:
+            txt = re.sub(r"\s+", " ", str(item)).strip(" •-–—:.,")
+            if 2 <= len(txt) <= 28:
+                labels.append(txt)
+    if not labels:
+        labels.extend(_extract_data_badges(scene_dict))
+    return labels[:2]
 
-    @staticmethod
-    def detect_prop(scene_dict: Dict[str, object]) -> str:
-        blob = " ".join(
+
+def _extract_speech_callout(scene_dict: Dict[str, object]) -> str:
+    """Optional short exclamation/word for speech bubble (Ref 2 style: 'PENGUMUMAN!')."""
+    narration = str(scene_dict.get("narration_segment", "")).strip()
+    excls = re.findall(r"([A-Za-z][A-Za-z0-9\s]{1,18}!)", narration)
+    if excls:
+        return excls[0].strip().upper()
+    return ""
+
+
+def _detect_scene_world(scene_dict: Dict[str, object]) -> str:
+    blob = " ".join(
+        [
+            str(scene_dict.get("chapter_title", "")),
+            str(scene_dict.get("title", "")),
+            str(scene_dict.get("narration_segment", "")),
+            str(scene_dict.get("visual_description", "")),
+        ]
+    ).lower()
+
+    if any(k in blob for k in ("jembatan", "bridge", "suramadu", "selat", "kabel", "pilon", "pylon", "ship", "kapal")):
+        return "bridge"
+    if any(k in blob for k in ("kembang api", "firework", "natrium", "stronsium", "tembaga", "atom", "electron", "elektron", "orbit", "planet", "space", "bintang", "quantum", "light", "cahaya", "warna")):
+        return "fireworks_3d"
+    if any(k in blob for k in ("gorengan", "bakwan", "warung", "gerobak", "jual", "pedagang", "pasar", "toko", "bisnis", "harga", "street", "road", "jalan", "coffee", "kopi", "makan", "food", "panas", "dingin", "suhu")):
+        return "street"
+    if any(k in blob for k in ("suara", "sound", "voice", "rekam", "rekaman", "mic", "toa", "pengumuman", "speaker", "desa", "kampung", "rumah", "village", "wave", "gelombang", "hz")):
+        return "village"
+    if any(k in blob for k in ("mandi", "keringat", "minyak", "kulit", "bau", "sabun", "tubuh", "body", "sweat", "skin", "taman", "park", "otak", "brain", "freeze")):
+        return "park"
+    return "village"
+
+
+# ---------------------------------------------------------------------------
+# Reference-Accurate Full-Screen Backgrounds
+# ---------------------------------------------------------------------------
+
+def _draw_world_park(draw: ImageDraw.ImageDraw, width: int, height: int, t_sec: float) -> int:
+    """Ref 1 (Kok Bisa Klip): Warm peach sky, radiant sun, rounded hills, dirt path, bench."""
+    horizon_y = int(height * 0.72)
+
+    # Radiant sun on the left
+    sun_x, sun_y = int(width * 0.14), int(height * 0.56)
+    sun_r = int(min(width, height) * 0.085)
+    for i in range(12):
+        ang = (i / 12.0) * math.tau + t_sec * 0.12
+        x0 = sun_x + int(math.cos(ang) * (sun_r + 12))
+        y0 = sun_y + int(math.sin(ang) * (sun_r + 12))
+        x1 = sun_x + int(math.cos(ang) * (sun_r + 42))
+        y1 = sun_y + int(math.sin(ang) * (sun_r + 42))
+        draw.line([(x0, y0), (x1, y1)], fill=(234, 88, 12), width=3)
+    draw.ellipse([sun_x - sun_r, sun_y - sun_r, sun_x + sun_r, sun_y + sun_r], fill=(249, 115, 22), outline=(251, 191, 36), width=5)
+
+    # Soft peach clouds
+    drift = int(math.sin(t_sec * 0.25) * 18)
+    _draw_cloud(draw, int(width * 0.80) + drift, int(height * 0.14), scale=1.25, fill=(254, 215, 170))
+    _draw_cloud(draw, int(width * 0.18) - drift, int(height * 0.11), scale=0.95, fill=(254, 215, 170))
+
+    # Rounded distant hills
+    draw.ellipse([-int(width * 0.12), horizon_y - int(height * 0.22), int(width * 0.28), horizon_y + int(height * 0.18)], fill=(183, 189, 148))
+    draw.ellipse([int(width * 0.30), horizon_y - int(height * 0.30), int(width * 0.78), horizon_y + int(height * 0.22)], fill=(166, 179, 134))
+
+    # Park bench on right
+    bx = int(width * 0.82)
+    by = horizon_y - 68
+    draw.rounded_rectangle([bx, by, bx + int(width * 0.16), by + 34], radius=6, fill=(217, 155, 102), outline=INK, width=3)
+    draw.rectangle([bx, by + 38, bx + int(width * 0.16), by + 54], fill=(180, 120, 74), outline=INK, width=3)
+    draw.rectangle([bx + 18, by + 54, bx + 32, horizon_y + 10], fill=(120, 90, 70), outline=INK, width=3)
+
+    # Green tree on left & bush on right
+    draw.ellipse([-int(width * 0.08), horizon_y - int(height * 0.42), int(width * 0.10), horizon_y - int(height * 0.18)], fill=(104, 159, 86), outline=INK, width=3)
+    draw.ellipse([int(width * 0.78), horizon_y - 44, int(width * 1.06), horizon_y + 56], fill=(104, 159, 86), outline=INK, width=3)
+
+    # Green lawn
+    draw.rectangle([0, horizon_y, width, height], fill=(140, 179, 98))
+    draw.line([(0, horizon_y), (width, horizon_y)], fill=INK, width=3)
+
+    # Perspective cream dirt path
+    draw.polygon(
+        [
+            (int(width * 0.36), horizon_y),
+            (int(width * 0.64), horizon_y),
+            (int(width * 0.94), height),
+            (int(width * 0.06), height),
+        ],
+        fill=(246, 206, 162),
+        outline=INK,
+        width=3,
+    )
+
+    # Tiny cute flowers along the lawn
+    for fx_r, fy_r, col in [(0.16, 0.80, (250, 204, 21)), (0.23, 0.84, (244, 114, 182)), (0.84, 0.82, (250, 204, 21))]:
+        fx, fy = int(width * fx_r), int(height * fy_r)
+        draw.line([(fx, fy), (fx, fy + 38)], fill=(71, 114, 58), width=3)
+        draw.ellipse([fx - 12, fy - 12, fx + 12, fy + 12], fill=col, outline=INK, width=2)
+
+    return int(height * 0.83)
+
+
+def _draw_world_village(draw: ImageDraw.ImageDraw, width: int, height: int, t_sec: float) -> int:
+    """Ref 2 (Kata Kia): Bright sky blue, clouds, green grass, house, red-white toa pole, wood ledge."""
+    horizon_y = int(height * 0.66)
+
+    drift = int(math.sin(t_sec * 0.22) * 20)
+    _draw_cloud(draw, int(width * 0.24) + drift, int(height * 0.16), scale=1.35)
+    _draw_cloud(draw, int(width * 0.68) - drift, int(height * 0.20), scale=1.15)
+    _draw_cloud(draw, int(width * 0.86) + drift // 2, int(height * 0.12), scale=0.85)
+
+    # Green grassy lawn
+    draw.rectangle([0, horizon_y, width, height], fill=(156, 204, 101))
+    draw.line([(0, horizon_y), (width, horizon_y)], fill=INK, width=3)
+
+    # Cozy village house on the left
+    hx0 = int(width * 0.04)
+    hw = int(width * 0.30 if width > height else width * 0.46)
+    hy_top = horizon_y - int(height * 0.20)
+    roof_peak = hy_top - int(height * 0.14)
+    draw.rectangle([hx0, hy_top, hx0 + hw, horizon_y + 16], fill=(246, 214, 129), outline=INK, width=4)
+    draw.polygon(
+        [(hx0 - 22, hy_top + 4), (hx0 + hw // 2, roof_peak), (hx0 + hw + 22, hy_top + 4)],
+        fill=(194, 78, 38),
+        outline=INK,
+        width=4,
+    )
+    # Sky-blue window
+    win_w = int(hw * 0.26)
+    win_h = int(height * 0.075)
+    wx = hx0 + int(hw * 0.22)
+    wy = hy_top + int(height * 0.045)
+    draw.rectangle([wx, wy, wx + win_w, wy + win_h], fill=(147, 212, 252), outline=INK, width=4)
+
+    # Toa loudspeaker pole on the right
+    pole_x = int(width * 0.80)
+    pole_top = int(height * 0.22)
+    draw.rectangle([pole_x - 8, pole_top, pole_x + 8, horizon_y + 40], fill=(156, 163, 175), outline=INK, width=3)
+    # Left & right horn cones
+    draw.polygon(
+        [(pole_x - 8, pole_top + 28), (pole_x - 92, pole_top - 12), (pole_x - 74, pole_top + 66)],
+        fill=(248, 250, 252),
+        outline=INK,
+        width=3,
+    )
+    draw.polygon(
+        [(pole_x + 8, pole_top + 28), (pole_x + 92, pole_top - 12), (pole_x + 74, pole_top + 66)],
+        fill=(248, 250, 252),
+        outline=INK,
+        width=3,
+    )
+    draw.rectangle([pole_x - 16, pole_top + 12, pole_x + 16, pole_top + 48], fill=(239, 68, 68), outline=INK, width=3)
+
+    # Subtle animated sound rings from toa
+    ring = int((t_sec * 38.0) % 40)
+    if ring > 4:
+        draw.arc([pole_x - 110 - ring, pole_top - 10 - ring // 2, pole_x - 60, pole_top + 65 + ring // 2], start=130, end=230, fill=(255, 255, 255), width=3)
+        draw.arc([pole_x + 60, pole_top - 10 - ring // 2, pole_x + 110 + ring, pole_top + 65 + ring // 2], start=-50, end=50, fill=(255, 255, 255), width=3)
+
+    # Warm brown wooden foreground ledge
+    ledge_y = int(height * 0.84)
+    draw.rectangle([0, ledge_y, width, height], fill=(116, 78, 44))
+    draw.line([(0, ledge_y), (width, ledge_y)], fill=INK, width=4)
+    draw.rectangle([0, ledge_y, width, ledge_y + 18], fill=(148, 104, 62))
+
+    return ledge_y
+
+
+def _draw_world_street(draw: ImageDraw.ImageDraw, width: int, height: int, t_sec: float) -> int:
+    """Ref 4 (Pak Joko): Colorful neighborhood houses, utility poles, sidewalk, asphalt road."""
+    sidewalk_y = int(height * 0.62)
+    road_y = int(height * 0.77)
+
+    drift = int(math.sin(t_sec * 0.20) * 16)
+    _draw_cloud(draw, int(width * 0.16) + drift, int(height * 0.10), scale=1.15)
+    _draw_cloud(draw, int(width * 0.82) - drift, int(height * 0.12), scale=1.05)
+
+    # Utility poles & sagging power wire
+    for px_r in (0.14, 0.88):
+        px = int(width * px_r)
+        draw.rectangle([px - 6, int(height * 0.16), px + 6, sidewalk_y], fill=(100, 116, 139))
+        draw.rectangle([px - 44, int(height * 0.21), px + 44, int(height * 0.225)], fill=(100, 116, 139))
+    wire_pts = []
+    for i in range(21):
+        u = i / 20.0
+        wx = int(width * 0.04 + u * width * 0.92)
+        wy = int(height * 0.22 + math.sin(u * math.pi) * 28)
+        wire_pts.append((wx, wy))
+    draw.line(wire_pts, fill=INK, width=3)
+
+    # Colorful neighborhood houses
+    houses = [
+        (0.02, 0.24, (251, 146, 60)),
+        (0.24, 0.28, (125, 211, 252)),
+        (0.50, 0.24, (252, 211, 77)),
+        (0.72, 0.26, (253, 186, 116)),
+    ]
+    for x0_r, w_r, body_col in houses:
+        hx0 = int(width * x0_r)
+        hw = int(width * w_r)
+        hy_top = sidewalk_y - int(height * 0.22)
+        draw.rectangle([hx0, hy_top, hx0 + hw, sidewalk_y], fill=body_col, outline=INK, width=3)
+        draw.polygon(
+            [(hx0 - 10, hy_top + 2), (hx0 + hw // 2, hy_top - int(height * 0.11)), (hx0 + hw + 10, hy_top + 2)],
+            fill=(220, 68, 55),
+            outline=INK,
+            width=3,
+        )
+        ww = max(32, int(hw * 0.24))
+        wh = max(32, int(height * 0.065))
+        draw.rectangle([hx0 + 26, hy_top + 28, hx0 + 26 + ww, hy_top + 28 + wh], fill=(224, 242, 254), outline=INK, width=3)
+        draw.line([(hx0 + 26 + ww // 2, hy_top + 28), (hx0 + 26 + ww // 2, hy_top + 28 + wh)], fill=INK, width=2)
+
+    # Sidewalk & asphalt road
+    draw.rectangle([0, sidewalk_y, width, road_y], fill=(226, 222, 210))
+    draw.line([(0, sidewalk_y), (width, sidewalk_y)], fill=INK, width=3)
+    draw.rectangle([0, road_y, width, height], fill=(75, 85, 99))
+    draw.line([(0, road_y), (width, road_y)], fill=INK, width=4)
+
+    # Dashed white road stripes
+    dash_y = road_y + int((height - road_y) * 0.56)
+    dash_w = max(56, int(width * 0.08))
+    gap_w = max(46, int(width * 0.07))
+    x = 24
+    while x < width:
+        draw.rounded_rectangle([x, dash_y, x + dash_w, dash_y + 12], radius=6, fill=(248, 250, 252))
+        x += dash_w + gap_w
+
+    return road_y - 6
+
+
+def _draw_world_bridge(draw: ImageDraw.ImageDraw, width: int, height: int, t_sec: float) -> int:
+    """Ref 5 (Kok Bisa Suramadu): Twin tan pylons, red cable fans, orange sun, cargo ship, sea, shore."""
+    water_y = int(height * 0.54)
+    shore_y = int(height * 0.83)
+    deck_y = int(height * 0.52)
+
+    # Soft clouds
+    drift = int(math.sin(t_sec * 0.2) * 14)
+    _draw_cloud(draw, int(width * 0.14) + drift, int(height * 0.16), scale=1.2, fill=(254, 243, 199))
+    _draw_cloud(draw, int(width * 0.86) - drift, int(height * 0.16), scale=1.2, fill=(254, 243, 199))
+
+    # Big warm orange sun behind left pylon
+    sun_r = int(min(width, height) * 0.11)
+    sx, sy = int(width * 0.28), int(height * 0.34)
+    draw.ellipse([sx - sun_r, sy - sun_r, sx + sun_r, sy + sun_r], fill=(249, 115, 22))
+
+    # Blue sea water
+    draw.rectangle([0, water_y, width, shore_y], fill=(24, 154, 180))
+    for i in range(4):
+        wy = water_y + 24 + i * int((shore_y - water_y) * 0.22)
+        wx0 = int(math.sin(t_sec * 1.4 + i) * 28) + 80
+        draw.line([(wx0, wy), (wx0 + int(width * 0.22), wy)], fill=(103, 232, 249), width=3)
+
+    # Cargo ship gliding under the bridge
+    ship_w = int(width * 0.28 if width > height else width * 0.44)
+    ship_x = int(width * 0.36) + int(math.sin(t_sec * 0.45) * 16)
+    ship_y = deck_y + 78
+    draw.rectangle([ship_x, ship_y, ship_x + ship_w, ship_y + 36], fill=(153, 27, 27), outline=INK, width=2)
+    # Bridge cabin + colorful containers
+    cw = ship_w // 4
+    draw.rectangle([ship_x + 8, ship_y - 54, ship_x + cw, ship_y], fill=(254, 243, 199), outline=INK, width=2)
+    for idx, col in enumerate(((59, 130, 246), (250, 204, 21), (34, 197, 94))):
+        cx0 = ship_x + cw + 12 + idx * (cw - 6)
+        draw.rectangle([cx0, ship_y - 28, cx0 + cw - 12, ship_y], fill=col, outline=INK, width=2)
+
+    # Twin tan suspension pylons
+    t1_x = int(width * 0.24)
+    t2_x = int(width * 0.76)
+    tower_top = int(height * 0.26)
+    leg_w = max(14, int(width * 0.016))
+    gap = max(24, int(width * 0.024))
+    for tx in (t1_x, t2_x):
+        # Piers
+        draw.rectangle([tx - gap - leg_w, deck_y + 14, tx + gap + leg_w, water_y + 120], fill=(196, 168, 128), outline=INK, width=2)
+        # Twin upper towers
+        draw.rectangle([tx - gap, tower_top, tx - gap + leg_w, deck_y + 14], fill=(228, 212, 185), outline=INK, width=2)
+        draw.rectangle([tx + gap - leg_w, tower_top, tx + gap, deck_y + 14], fill=(228, 212, 185), outline=INK, width=2)
+        # Cross beams
+        for frac in (0.28, 0.56, 0.80):
+            cy = int(tower_top + (deck_y - tower_top) * frac)
+            draw.rectangle([tx - gap, cy, tx + gap, cy + 12], fill=(214, 195, 165), outline=INK, width=2)
+
+        # Vibrant red cable fans
+        for step in range(1, 6):
+            off = step * int(width * 0.042)
+            cy_a = tower_top + (step - 1) * 14
+            draw.line([(tx, cy_a), (max(0, tx - off), deck_y)], fill=(239, 68, 68), width=5)
+            draw.line([(tx, cy_a), (min(width, tx + off), deck_y)], fill=(239, 68, 68), width=5)
+
+    # Roadway deck
+    draw.rectangle([0, deck_y, width, deck_y + 18], fill=(180, 150, 110), outline=INK, width=3)
+    draw.line([(0, deck_y + 9), (width, deck_y + 9)], fill=(51, 65, 85), width=6)
+
+    # Moving car & motorcyclist on bridge
+    car_x = int((t_sec * 85.0) % (width + 120)) - 60
+    draw.rounded_rectangle([car_x, deck_y - 18, car_x + 56, deck_y], radius=6, fill=(220, 38, 38), outline=INK, width=2)
+    draw.rectangle([car_x + 12, deck_y - 30, car_x + 42, deck_y - 16], fill=(248, 250, 252), outline=INK, width=2)
+    draw.ellipse([car_x + 8, deck_y - 8, car_x + 22, deck_y + 6], fill=INK_DEEP)
+    draw.ellipse([car_x + 34, deck_y - 8, car_x + 48, deck_y + 6], fill=INK_DEEP)
+
+    # Warm sandy foreground shore
+    draw.rectangle([0, shore_y, width, height], fill=(242, 210, 146))
+    draw.line([(0, shore_y), (width, shore_y)], fill=INK, width=3)
+
+    return shore_y - 12
+
+
+def _draw_world_fireworks_3d(
+    img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    width: int,
+    height: int,
+    t_sec: float,
+) -> int:
+    """Ref 3 (Kok Bisa 3D): Night sky, twinkling stars, colorful firework bursts, curved stage floor."""
+    floor_y = int(height * 0.80)
+
+    # Stars
+    for i in range(28):
+        sx = int(((math.sin(i * 12.7) * 0.5) + 0.5) * width)
+        sy = int(((math.cos(i * 9.3) * 0.5) + 0.5) * (floor_y - 80))
+        sr = 2 + (1 if (i + int(t_sec * 2)) % 5 == 0 else 0)
+        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(241, 245, 249))
+
+    # Animated colorful firework bursts in the sky
+    bursts = [
+        (0.22, 0.28, (239, 68, 68), 0.0),
+        (0.76, 0.24, (250, 204, 21), 1.4),
+        (0.56, 0.34, (56, 189, 248), 2.7),
+    ]
+    for bx_r, by_r, col, phase in bursts:
+        bx, by = int(width * bx_r), int(height * by_r)
+        prog = ((t_sec * 0.55) + phase) % 1.0
+        radius = int(prog * min(width, height) * 0.14)
+        for k in range(12):
+            ang = (k / 12.0) * math.tau
+            x0 = bx + int(math.cos(ang) * max(4, radius - 26))
+            y0 = by + int(math.sin(ang) * max(4, radius - 26))
+            x1 = bx + int(math.cos(ang) * radius)
+            y1 = by + int(math.sin(ang) * radius)
+            draw.line([(x0, y0), (x1, y1)], fill=col, width=4)
+            draw.ellipse([x1 - 4, y1 - 4, x1 + 4, y1 + 4], fill=(255, 255, 255))
+
+    # Clean 3D stage floor
+    draw.rectangle([0, floor_y, width, height], fill=(15, 23, 42))
+    draw.line([(0, floor_y), (width, floor_y)], fill=(56, 189, 248), width=3)
+
+    # Smiling 3D Atom & Metal Spheres (Ref 3: Atom, Na yellow, Cu blue, Sr red)
+    is_vert = height > width
+    sphere_specs = [
+        (0.60 if not is_vert else 0.22, 0.52, (148, 163, 184), "Atom"),
+        (0.71 if not is_vert else 0.44, 0.45, (250, 204, 21), "Na"),
+        (0.82 if not is_vert else 0.66, 0.54, (56, 189, 248), "Cu"),
+        (0.91 if not is_vert else 0.84, 0.46, (239, 68, 68), "Sr"),
+    ]
+    sr = 42 if not is_vert else 36
+    for idx, (sx_r, sy_r, col, lbl) in enumerate(sphere_specs):
+        sx = int(width * sx_r)
+        sy = int(height * sy_r + math.sin(t_sec * 2.2 + idx * 1.1) * 14)
+        _draw_smiling_atom_sphere(img, draw, sx, sy, sr, col, label=lbl)
+
+    return floor_y + 12
+
+
+# ---------------------------------------------------------------------------
+# Reference-Accurate Character Renderers
+# ---------------------------------------------------------------------------
+
+def _draw_stickman_spiky(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    base_y: int,
+    scale: float,
+    t_sec: float,
+    mouth_open: float,
+) -> None:
+    """Ref 1 (Kok Bisa Klip): Round white head, spiky hair, white shirt + blue tie, stick arms."""
+    bob = math.sin(t_sec * 1.8) * 3.0 * scale
+    ow = max(3, int(4 * scale))
+
+    # Shadow
+    draw.ellipse([cx - int(58 * scale), base_y - 8, cx + int(58 * scale), base_y + 12], fill=(80, 95, 70))
+
+    # Dark straight legs
+    hip_y = base_y - int(116 * scale) + bob
+    leg_w = max(8, int(18 * scale))
+    for lx in (cx - int(20 * scale), cx + int(20 * scale)):
+        draw.rectangle([lx - leg_w // 2, hip_y, lx + leg_w // 2, base_y - 12], fill=INK)
+        draw.ellipse([lx - int(22 * scale), base_y - 20, lx + int(22 * scale), base_y + 4], fill=INK)
+
+    # White shirt torso
+    tw, th = int(86 * scale), int(94 * scale)
+    ty0 = hip_y - th + 8
+    draw.rounded_rectangle([cx - tw // 2, ty0, cx + tw // 2, ty0 + th], radius=int(20 * scale), fill=(255, 255, 255), outline=INK, width=ow)
+    # Blue tie
+    draw.polygon(
+        [
+            (cx - int(8 * scale), ty0 + 4),
+            (cx + int(8 * scale), ty0 + 4),
+            (cx + int(14 * scale), ty0 + int(58 * scale)),
+            (cx, ty0 + int(76 * scale)),
+            (cx - int(14 * scale), ty0 + int(58 * scale)),
+        ],
+        fill=(37, 99, 235),
+        outline=INK,
+        width=max(2, ow - 1),
+    )
+
+    # Stick arms ending in round white hands
+    hand_r = int(16 * scale)
+    l_sh = (cx - tw // 2 + 2, ty0 + int(22 * scale))
+    l_ha = (l_sh[0] - int(36 * scale), l_sh[1] + int(88 * scale) + math.sin(t_sec * 1.6) * 6 * scale)
+    draw.line([l_sh, l_ha], fill=INK, width=max(3, int(6 * scale)))
+    draw.ellipse([l_ha[0] - hand_r, l_ha[1] - hand_r, l_ha[0] + hand_r, l_ha[1] + hand_r], fill=(255, 255, 255), outline=INK, width=ow)
+
+    r_sh = (cx + tw // 2 - 2, ty0 + int(22 * scale))
+    r_ha = (r_sh[0] + int(36 * scale), r_sh[1] + int(88 * scale) - math.sin(t_sec * 1.6) * 6 * scale)
+    draw.line([r_sh, r_ha], fill=INK, width=max(3, int(6 * scale)))
+    draw.ellipse([r_ha[0] - hand_r, r_ha[1] - hand_r, r_ha[0] + hand_r, r_ha[1] + hand_r], fill=(255, 255, 255), outline=INK, width=ow)
+
+    # Big round white head
+    hr = int(78 * scale)
+    hcy = int(ty0 - hr + 6)
+    draw.ellipse([cx - hr, hcy - hr, cx + hr, hcy + hr], fill=(255, 255, 255), outline=INK, width=ow)
+
+    # Spiky black hair crown
+    spikes = [
+        (cx - int(74 * scale), hcy - int(22 * scale)),
+        (cx - int(84 * scale), hcy - int(66 * scale)),
+        (cx - int(48 * scale), hcy - int(58 * scale)),
+        (cx - int(38 * scale), hcy - int(102 * scale)),
+        (cx - int(10 * scale), hcy - int(72 * scale)),
+        (cx + int(8 * scale), hcy - int(108 * scale)),
+        (cx + int(26 * scale), hcy - int(72 * scale)),
+        (cx + int(56 * scale), hcy - int(96 * scale)),
+        (cx + int(56 * scale), hcy - int(54 * scale)),
+        (cx + int(86 * scale), hcy - int(56 * scale)),
+        (cx + int(68 * scale), hcy - int(18 * scale)),
+        (cx + int(26 * scale), hcy - int(38 * scale)),
+        (cx, hcy - int(22 * scale)),
+        (cx - int(28 * scale), hcy - int(40 * scale)),
+    ]
+    draw.polygon(spikes, fill=INK, outline=INK)
+
+    # Sweat drop
+    sx, sy = cx + int(44 * scale), hcy - int(28 * scale)
+    draw.polygon([(sx, sy - 16), (sx - 10, sy + 6), (sx + 10, sy + 6)], fill=(125, 211, 252), outline=INK, width=2)
+    draw.ellipse([sx - 10, sy - 2, sx + 10, sy + 14], fill=(125, 211, 252), outline=INK, width=2)
+
+    # Expressive eyes
+    ey = hcy + int(4 * scale)
+    dx = int(28 * scale)
+    er = max(5, int(10 * scale))
+    draw.ellipse([cx - dx - er, ey - er, cx - dx + er, ey + er], fill=INK)
+    draw.ellipse([cx + dx - er, ey - er, cx + dx + er, ey + er], fill=INK)
+    draw.ellipse([cx - dx - er // 2, ey - er // 2, cx - dx, ey], fill=(255, 255, 255))
+    draw.ellipse([cx + dx - er // 2, ey - er // 2, cx + dx, ey], fill=(255, 255, 255))
+
+    # Mouth (animated lip sync or expressive wavy line)
+    my = hcy + int(36 * scale)
+    if mouth_open > 0.16:
+        mh = int(8 + mouth_open * 18)
+        draw.ellipse([cx - int(16 * scale), my - mh // 2, cx + int(16 * scale), my + mh // 2], fill=(225, 29, 72), outline=INK, width=3)
+    else:
+        pts = [(cx - 20, my), (cx - 10, my - 5), (cx, my + 4), (cx + 10, my - 5), (cx + 20, my)]
+        draw.line(pts, fill=INK, width=4)
+
+
+def _draw_flat_cartoon_person(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    base_y: int,
+    scale: float,
+    t_sec: float,
+    mouth_open: float,
+    shirt_color: Tuple[int, int, int],
+    skin_color: Tuple[int, int, int] = (244, 206, 178),
+    has_peci: bool = False,
+    has_mustache: bool = False,
+    has_long_hair: bool = False,
+    hair_star: bool = False,
+    dotted_shirt: bool = False,
+    red_pattern: bool = False,
+    full_body: bool = True,
+) -> None:
+    """Ref 2 (Kata Kia) & Ref 5 (Suramadu): Clean 2D flat-vector Indonesian cartoon character."""
+    bob = math.sin(t_sec * 1.6) * 2.5 * scale
+    ow = max(3, int(3.5 * scale))
+
+    if full_body:
+        draw.ellipse([cx - int(48 * scale), base_y - 8, cx + int(48 * scale), base_y + 10], fill=(90, 95, 100))
+        hip_y = base_y - int(84 * scale) + bob
+        leg_w = max(8, int(18 * scale))
+        for lx in (cx - int(16 * scale), cx + int(16 * scale)):
+            draw.rectangle([lx - leg_w // 2, hip_y, lx + leg_w // 2, base_y - 8], fill=(51, 65, 85), outline=INK, width=2)
+            draw.ellipse([lx - int(18 * scale), base_y - 14, lx + int(18 * scale), base_y + 4], fill=(71, 85, 105), outline=INK, width=2)
+    else:
+        hip_y = base_y + bob
+
+    # Torso
+    tw, th = int(96 * scale), int(104 * scale)
+    ty0 = hip_y - th + 8
+    draw.rounded_rectangle([cx - tw // 2, ty0, cx + tw // 2, ty0 + th], radius=int(24 * scale), fill=shirt_color, outline=INK, width=ow)
+    if dotted_shirt:
+        for dx, dy in [(-24, 28), (0, 24), (24, 30), (-14, 54), (16, 56), (0, 78)]:
+            px, py = cx + int(dx * scale), ty0 + int(dy * scale)
+            draw.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(250, 204, 21))
+    if red_pattern:
+        for dx, dy in [(-22, 32), (20, 32), (0, 56), (-22, 76), (20, 76)]:
+            px, py = cx + int(dx * scale), ty0 + int(dy * scale)
+            draw.rectangle([px - 5, py - 5, px + 5, py + 5], outline=(254, 240, 138), width=2)
+
+    # Arms (left relaxed, right gently gesturing)
+    l_sh = (cx - tw // 2 + 4, ty0 + int(22 * scale))
+    l_ha = (l_sh[0] - int(22 * scale), l_sh[1] + int(62 * scale))
+    _draw_capsule_limb(draw, l_sh, l_ha, int(20 * scale), shirt_color, INK, 2)
+    r_sh = (cx + tw // 2 - 4, ty0 + int(22 * scale))
+    r_ha = (r_sh[0] + int(28 * scale), r_sh[1] + int(22 * scale) + math.sin(t_sec * 2.1) * 10 * scale)
+    _draw_capsule_limb(draw, r_sh, r_ha, int(20 * scale), shirt_color, INK, 2)
+    draw.ellipse([r_ha[0] - int(11 * scale), r_ha[1] - int(11 * scale), r_ha[0] + int(11 * scale), r_ha[1] + int(11 * scale)], fill=skin_color, outline=INK, width=2)
+
+    # Long hair behind head (Kia)
+    hr = int(58 * scale)
+    hcy = int(ty0 - hr + 2)
+    if has_long_hair:
+        draw.polygon(
             [
-                str(scene_dict.get("chapter_title", "")),
-                str(scene_dict.get("title", "")),
-                str(scene_dict.get("narration_segment", "")),
-                str(scene_dict.get("visual_description", "")),
-            ]
-        ).lower()
+                (cx - hr - 8, hcy - 10),
+                (cx - hr - 18, ty0 + 28),
+                (cx + hr + 18, ty0 + 28),
+                (cx + hr + 8, hcy - 10),
+            ],
+            fill=(82, 52, 34),
+            outline=INK,
+            width=ow,
+        )
 
-        if any(k in blob for k in ("jembatan", "bridge", "suramadu", "suspension", "kabel", "pilon", "pylon")):
-            return "bridge"
-        if any(k in blob for k in ("suara", "sound", "voice", "rekaman", "wave", "gelombang", "hz", "frequency", "microphone")):
-            return "sound_wave"
-        if any(k in blob for k in ("panas", "dingin", "suhu", "heat", "cold", "temperature", "freeze", "ice", "es", "gorengan")):
-            return "thermometer"
-        if any(k in blob for k in ("bumi", "earth", "planet", "orbit", "gravity", "gravitasi", "space", "bintang")):
-            return "planet"
-        if any(k in blob for k in ("otak", "brain", "saraf", "nerve", "kepala", "head", "mind")):
-            return "brain"
-        if any(k in blob for k in ("gunung", "api", "volcano", "magma", "lava", "erupsi")):
-            return "volcano"
-        return "atom"
+    # Neck & head
+    draw.rectangle([cx - int(12 * scale), ty0 - 12, cx + int(12 * scale), ty0 + 10], fill=_shade(skin_color, 0.92), outline=INK, width=2)
+    draw.ellipse([cx - hr, hcy - hr, cx + hr, hcy + hr], fill=skin_color, outline=INK, width=ow)
 
-    @classmethod
-    def draw_detailed_illustration(
-        cls,
-        img: Image.Image,
-        draw: ImageDraw.ImageDraw,
-        prop_type: str,
-        box: Tuple[int, int, int, int],
-        t_sec: float,
-        dark_mode: bool = False,
-    ) -> None:
-        x0, y0, x1, y1 = box
-        w = max(10, x1 - x0)
-        h = max(10, y1 - y0)
-        cx = x0 + w // 2
-        cy = y0 + h // 2
-        outline = (226, 232, 240) if dark_mode else (15, 23, 42)
-        ow = 2
+    # Hair / Peci
+    if has_peci:
+        draw.rounded_rectangle([cx - int(52 * scale), hcy - hr - int(28 * scale), cx + int(52 * scale), hcy - int(26 * scale)], radius=8, fill=INK_DEEP, outline=INK, width=2)
+    elif has_long_hair:
+        draw.pieslice([cx - hr - 2, hcy - hr - 2, cx + hr + 2, hcy + 14], start=180, end=360, fill=(82, 52, 34), outline=INK, width=ow)
+        if hair_star:
+            sx, sy = cx + int(32 * scale), hcy - int(32 * scale)
+            draw.ellipse([sx - 9, sy - 9, sx + 9, sy + 9], fill=(250, 204, 21), outline=INK, width=2)
+    else:
+        draw.pieslice([cx - hr, hcy - hr - 2, cx + hr, hcy + 4], start=180, end=360, fill=INK, outline=INK, width=2)
 
-        # 1. SUSPENSION BRIDGE (Suramadu style: twin towers, cable fan, road traffic, cargo ship)
-        if prop_type == "bridge":
-            # Sky background inside box
-            sky_color = (17, 24, 39) if dark_mode else (186, 230, 253)
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=sky_color)
+    # Eyes
+    ey = hcy + int(4 * scale)
+    dx = int(20 * scale)
+    er = max(4, int(9 * scale))
+    draw.ellipse([cx - dx - er, ey - er, cx - dx + er, ey + er], fill=INK_DEEP)
+    draw.ellipse([cx + dx - er, ey - er, cx + dx + er, ey + er], fill=INK_DEEP)
+    draw.ellipse([cx - dx - er // 2, ey - er // 2, cx - dx, ey], fill=(255, 255, 255))
+    draw.ellipse([cx + dx - er // 2, ey - er // 2, cx + dx, ey], fill=(255, 255, 255))
 
-            # Distant mountain silhouettes
-            draw.polygon([(x0 + 10, y1 - 45), (x0 + int(w * 0.28), y1 - 110), (x0 + int(w * 0.55), y1 - 45)], fill=(30, 58, 138) if dark_mode else (147, 197, 253))
-            draw.polygon([(x0 + int(w * 0.45), y1 - 45), (x0 + int(w * 0.72), y1 - 95), (x1 - 10, y1 - 45)], fill=(23, 37, 84) if dark_mode else (191, 219, 254))
+    # Mustache (Pak RT)
+    if has_mustache:
+        my_m = hcy + int(19 * scale)
+        draw.arc([cx - int(26 * scale), my_m - 8, cx, my_m + 10], start=180, end=360, fill=INK_DEEP, width=max(3, int(6 * scale)))
+        draw.arc([cx, my_m - 8, cx + int(26 * scale), my_m + 10], start=180, end=360, fill=INK_DEEP, width=max(3, int(6 * scale)))
 
-            # Sea water
-            water_y = y1 - int(h * 0.26)
-            draw.rectangle([x0, water_y, x1, y1], fill=(14, 116, 144) if dark_mode else (12, 74, 96))
-            for i in range(4):
-                sw_y = water_y + 8 + i * 8
-                sw_x0 = x0 + int(math.sin(t_sec * 2.2 + i) * 16) + 20
-                draw.line([(sw_x0, sw_y), (sw_x0 + w - 40, sw_y)], fill=(34, 211, 238) if dark_mode else (56, 189, 248), width=2)
+    # Mouth
+    my = hcy + int(30 * scale)
+    mh = int(4 + mouth_open * 16)
+    mw = int(20 * scale)
+    if mouth_open > 0.12:
+        draw.ellipse([cx - mw // 2, my - mh // 2, cx + mw // 2, my + mh // 2], fill=(225, 29, 72), outline=INK, width=2)
+    else:
+        draw.arc([cx - mw // 2, my - 8, cx + mw // 2, my + 8], start=15, end=165, fill=INK, width=3)
 
-            # Cargo ship passing in central channel
-            ship_x = x0 + int((t_sec * 18.0) % (w * 0.4)) + int(w * 0.32)
-            ship_y = water_y - 8
-            draw.polygon([(ship_x, ship_y), (ship_x + 36, ship_y), (ship_x + 32, ship_y + 10), (ship_x + 4, ship_y + 10)], fill=(225, 29, 72), outline=outline, width=1)
-            draw.rectangle([ship_x + 10, ship_y - 6, ship_x + 22, ship_y], fill=(248, 250, 252))
 
-            # Bridge deck (roadway)
-            deck_y = water_y - int(h * 0.22)
-            draw.rectangle([x0 + 6, deck_y, x1 - 6, deck_y + 12], fill=(100, 116, 139), outline=outline, width=ow)
-            draw.line([(x0 + 10, deck_y + 6), (x1 - 10, deck_y + 6)], fill=(254, 240, 138), width=1)
+def _draw_stickman_vendor(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    base_y: int,
+    scale: float,
+    t_sec: float,
+    mouth_open: float,
+) -> None:
+    """Ref 4 (Pak Joko): Happy stickman with black peci, curved mustache, blue torso, frying wok."""
+    bob = math.sin(t_sec * 1.8) * 2.0 * scale
+    ow = max(3, int(4 * scale))
 
-            # Two suspension towers with structural truss X-bracing
-            t1_x = x0 + int(w * 0.26)
-            t2_x = x0 + int(w * 0.74)
-            tower_top = y0 + int(h * 0.16)
-            tower_w = max(14, int(w * 0.04))
-            for tx in (t1_x, t2_x):
-                # Concrete piers in water
-                draw.rounded_rectangle([tx - tower_w - 6, water_y - 8, tx + tower_w + 6, water_y + 24], radius=4, fill=(148, 163, 184), outline=outline, width=ow)
-                # Twin pylons with horizontal crossbeams and structural truss crosses
-                draw.rectangle([tx - tower_w, tower_top, tx + tower_w, water_y], fill=(203, 213, 225), outline=outline, width=ow)
-                draw.line([(tx - tower_w, tower_top + int(h * 0.14)), (tx + tower_w, tower_top + int(h * 0.28))], fill=outline, width=2)
-                draw.line([(tx + tower_w, tower_top + int(h * 0.14)), (tx - tower_w, tower_top + int(h * 0.28))], fill=outline, width=2)
-                draw.rectangle([tx - tower_w - 2, tower_top, tx + tower_w + 2, tower_top + 8], fill=(239, 68, 68))
+    hip_y = base_y - int(84 * scale) + bob
+    for lx in (cx - int(20 * scale), cx + int(20 * scale)):
+        draw.line([(lx, hip_y), (lx, base_y - 6)], fill=INK, width=max(4, int(7 * scale)))
+        draw.ellipse([lx - int(16 * scale), base_y - 12, lx + int(16 * scale), base_y + 4], fill=INK)
 
-                # Main suspension cables fanning out (merah / red cables)
-                for step in range(1, 6):
-                    dist = step * int(w * 0.042)
-                    draw.line([(tx, tower_top + 6), (max(x0 + 12, tx - dist), deck_y)], fill=(239, 68, 68), width=2)
-                    draw.line([(tx, tower_top + 6), (min(x1 - 12, tx + dist), deck_y)], fill=(239, 68, 68), width=2)
+    tw, th = int(96 * scale), int(98 * scale)
+    ty0 = hip_y - th + 6
+    draw.rounded_rectangle([cx - tw // 2, ty0, cx + tw // 2, ty0 + th], radius=int(26 * scale), fill=(29, 78, 216), outline=INK, width=ow)
 
-            # Cars crossing the bridge
-            for car_idx, speed in [(1, 48), (2, 38)]:
-                cx_pos = x0 + int((t_sec * speed + car_idx * 140) % (w - 40)) + 16
-                draw.rounded_rectangle([cx_pos, deck_y - 9, cx_pos + 18, deck_y], radius=3, fill=(234, 179, 8) if car_idx == 1 else (59, 130, 246), outline=outline, width=1)
+    # Wok & gorengan in front-right
+    wok_x = cx + int(116 * scale)
+    wok_y = hip_y - int(10 * scale)
+    draw.line([(wok_x - 36, wok_y + 24), (wok_x - 42, base_y)], fill=INK, width=4)
+    draw.line([(wok_x + 36, wok_y + 24), (wok_x + 42, base_y)], fill=INK, width=4)
+    draw.ellipse([wok_x - int(68 * scale), wok_y - int(26 * scale), wok_x + int(68 * scale), wok_y + int(28 * scale)], fill=INK, outline=INK, width=3)
+    draw.ellipse([wok_x - int(58 * scale), wok_y - int(20 * scale), wok_x + int(58 * scale), wok_y + int(20 * scale)], fill=(250, 204, 21))
+    for fx, fy in [(-28, -4), (-4, 4), (24, -4), (6, -12), (-22, 8)]:
+        draw.ellipse([wok_x + fx - 12, wok_y + fy - 8, wok_x + fx + 12, wok_y + fy + 8], fill=(217, 119, 6), outline=INK, width=2)
+    # Rising steam wisps
+    for s_i in range(2):
+        sx = wok_x - 16 + s_i * 34
+        sy = wok_y - 34 - int((t_sec * 18 + s_i * 12) % 24)
+        draw.line([(sx, sy + 20), (sx + 6, sy + 8), (sx - 4, sy - 6)], fill=(255, 255, 255), width=3)
 
-        # 2. SOUND WAVE / RECORDING (Studio condenser mic, multi-layered waveform, frequency spectrum)
-        elif prop_type == "sound_wave":
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=(15, 23, 42) if dark_mode else (248, 250, 252))
+    # Stick arms holding spatula
+    r_sh = (cx + tw // 2 - 4, ty0 + int(28 * scale))
+    r_ha = (wok_x - 10, wok_y - int(36 * scale) + int(math.sin(t_sec * 3.0) * 6))
+    draw.line([r_sh, r_ha], fill=INK, width=max(4, int(6 * scale)))
+    draw.line([r_ha, (wok_x, wok_y)], fill=(148, 163, 184), width=5)
+    draw.ellipse([r_ha[0] - 10, r_ha[1] - 10, r_ha[0] + 10, r_ha[1] + 10], fill=(255, 255, 255), outline=INK, width=3)
 
-            # Studio Condenser Microphone
-            mic_x = x0 + int(w * 0.22)
-            mic_y = cy - 10
-            # Mic stand
-            draw.rectangle([mic_x - 4, mic_y + 40, mic_x + 4, y1 - 24], fill=(100, 116, 139), outline=outline, width=1)
-            draw.ellipse([mic_x - 22, y1 - 32, mic_x + 22, y1 - 18], fill=(51, 65, 85), outline=outline, width=ow)
-            # Shock mount ring
-            draw.ellipse([mic_x - 26, mic_y - 12, mic_x + 26, mic_y + 36], fill=(15, 23, 42), outline=(234, 179, 8), width=2)
-            # Mic body & grille mesh
-            draw.rounded_rectangle([mic_x - 14, mic_y - 44, mic_x + 14, mic_y + 30], radius=8, fill=(148, 163, 184), outline=outline, width=ow)
-            draw.rectangle([mic_x - 14, mic_y - 44, mic_x + 14, mic_y - 14], fill=(71, 85, 105), outline=outline, width=ow)
-            # Pop filter
-            draw.ellipse([mic_x - 28, mic_y - 54, mic_x + 28, mic_y - 10], outline=(239, 68, 68), width=2)
+    l_sh = (cx - tw // 2 + 4, ty0 + int(28 * scale))
+    l_ha = (l_sh[0] - int(30 * scale), l_sh[1] + int(68 * scale))
+    draw.line([l_sh, l_ha], fill=INK, width=max(4, int(6 * scale)))
+    draw.ellipse([l_ha[0] - 10, l_ha[1] - 10, l_ha[0] + 10, l_ha[1] + 10], fill=(255, 255, 255), outline=INK, width=3)
 
-            # Animated sound waves & audio bars
-            bars_x0 = mic_x + 52
-            bars_w = (x1 - bars_x0 - 24)
-            num_bars = 24
-            bar_pitch = max(4, bars_w // num_bars)
-            for i in range(num_bars):
-                phase = t_sec * 5.0 - i * 0.4
-                amp = (0.2 + 0.8 * abs(math.sin(phase))) * (h * 0.34)
-                bx = bars_x0 + i * bar_pitch
-                color = _blend((56, 189, 248), (244, 63, 94), i / float(num_bars))
-                draw.rounded_rectangle([bx, cy - amp, bx + max(2, bar_pitch - 2), cy + amp], radius=3, fill=color)
+    # Round white head + black peci + mustache
+    hr = int(58 * scale)
+    hcy = int(ty0 - hr + 2)
+    draw.ellipse([cx - hr, hcy - hr, cx + hr, hcy + hr], fill=(255, 255, 255), outline=INK, width=ow)
+    draw.rounded_rectangle([cx - int(48 * scale), hcy - hr - int(22 * scale), cx + int(48 * scale), hcy - int(26 * scale)], radius=6, fill=INK_DEEP)
 
-            # Waveform line overlay
-            pts = []
-            for i in range(32):
-                wx = bars_x0 + i * (bars_w // 31)
-                wy = cy - 22 + int(math.sin(t_sec * 4.0 + i * 0.6) * 16 * math.cos(t_sec * 1.5))
-                pts.append((wx, wy))
-            if len(pts) >= 2:
-                draw.line(pts, fill=(250, 204, 21), width=2)
+    # Happy curved eyes
+    ey = hcy - int(2 * scale)
+    dx = int(20 * scale)
+    draw.arc([cx - dx - 14, ey - 10, cx - dx + 14, ey + 10], start=180, end=360, fill=INK, width=4)
+    draw.arc([cx + dx - 14, ey - 10, cx + dx + 14, ey + 10], start=180, end=360, fill=INK, width=4)
 
-        # 3. THERMOMETER / HEAT / COLD (Glass thermometer, measurement markings, heat waves)
-        elif prop_type == "thermometer":
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=(15, 23, 42) if dark_mode else (241, 245, 249))
+    # Curved mustache
+    draw.arc([cx - 22, hcy + 10, cx, hcy + 24], start=180, end=360, fill=INK_DEEP, width=4)
+    draw.arc([cx, hcy + 10, cx + 22, hcy + 24], start=180, end=360, fill=INK_DEEP, width=4)
 
-            # Glass body
-            th_w = max(26, int(w * 0.12))
-            th_x = cx - int(w * 0.14)
-            draw.rounded_rectangle([th_x - th_w // 2, y0 + 20, th_x + th_w // 2, y1 - 32], radius=th_w // 2, fill=(255, 255, 255), outline=outline, width=ow)
+    # Smile
+    my = hcy + int(30 * scale)
+    if mouth_open > 0.14:
+        mh = int(6 + mouth_open * 14)
+        draw.ellipse([cx - 14, my - mh // 2, cx + 14, my + mh // 2], fill=(225, 29, 72), outline=INK, width=2)
+    else:
+        draw.arc([cx - 18, my - 8, cx + 18, my + 8], start=15, end=165, fill=INK, width=4)
 
-            # Measurement ticks
-            for tick in range(10):
-                ty = y0 + 38 + tick * int((h - 90) / 9.0)
-                draw.line([(th_x + th_w // 2, ty), (th_x + th_w // 2 + 10, ty)], fill=outline, width=1)
 
-            # Mercury / fluid rise
-            level = 0.50 + 0.35 * math.sin(t_sec * 1.5)
-            fluid_top = int((y1 - 42) - level * (h - 92))
-            draw.rectangle([th_x - th_w // 2 + 5, fluid_top, th_x + th_w // 2 - 5, y1 - 32], fill=(239, 68, 68))
-            bulb_r = int(th_w * 0.95)
-            draw.ellipse([th_x - bulb_r, y1 - bulb_r * 2 - 12, th_x + bulb_r, y1 - 12], fill=(239, 68, 68), outline=outline, width=ow)
+def _draw_host_3d(
+    img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    base_y: int,
+    scale: float,
+    t_sec: float,
+    mouth_open: float,
+) -> None:
+    """Ref 3 (Kok Bisa 3D): Expressive 3D host with oval blue button torso, thin limbs, shaded head."""
+    bob = math.sin(t_sec * 1.5) * 3.0 * scale
+    skin = (244, 210, 179)
+    blue = (37, 99, 235)
 
-            # Heat / steam waves
-            wave_x0 = th_x + th_w + 32
-            for i in range(3):
-                wx = wave_x0 + i * 36
-                wy = cy + int(math.sin(t_sec * 3.0 + i) * 12)
-                draw.line([(wx, cy - 35), (wx + 10, cy - 15), (wx, cy + 15), (wx + 10, cy + 35)], fill=(249, 115, 22) if level > 0.5 else (56, 189, 248), width=3)
+    draw.ellipse([cx - int(58 * scale), base_y - 10, cx + int(58 * scale), base_y + 12], fill=(8, 12, 24))
+    hip_y = base_y - int(112 * scale) + bob
+    for lx in (cx - int(22 * scale), cx + int(22 * scale)):
+        _draw_capsule_limb(draw, (lx, hip_y), (lx, base_y - 12), int(22 * scale), (51, 65, 85))
+        draw.ellipse([lx - int(22 * scale), base_y - 20, lx + int(22 * scale), base_y + 4], fill=(15, 23, 42))
 
-        # 4. EARTH & ORBIT / SPACE (Globe with detailed continents, satellite, moon, starry background)
-        elif prop_type == "planet":
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=(8, 12, 28))
+    # Oval blue torso with two buttons (Ref 3)
+    tw, th = int(108 * scale), int(146 * scale)
+    ty0 = hip_y - th + 16
+    draw.ellipse([cx - tw // 2, ty0, cx + tw // 2, ty0 + th], fill=blue)
+    draw.ellipse([cx - tw // 2 + 8, ty0 + 8, cx + tw // 2 - 22, ty0 + th - 18], fill=_shade(blue, 1.18))
+    for by_off in (48, 86):
+        draw.ellipse([cx - 7, ty0 + int(by_off * scale) - 7, cx + 7, ty0 + int(by_off * scale) + 7], fill=(248, 250, 252), outline=INK_DEEP, width=2)
 
-            # Tiny background stars
-            for i in range(16):
-                sx = x0 + int((math.sin(i * 3.4) * 0.5 + 0.5) * w)
-                sy = y0 + int((math.cos(i * 2.1) * 0.5 + 0.5) * h)
-                draw.ellipse([sx, sy, sx + 2, sy + 2], fill=(255, 255, 255))
+    # Arms
+    l_sh = (cx - tw // 2 + 8, ty0 + int(34 * scale))
+    l_ha = (l_sh[0] - int(26 * scale), l_sh[1] + int(82 * scale))
+    _draw_capsule_limb(draw, l_sh, l_ha, int(18 * scale), _shade(blue, 0.90))
+    _draw_shaded_sphere(img, int(l_ha[0]), int(l_ha[1]), int(14 * scale), skin)
 
-            # Globe
-            pr = int(min(w, h) * 0.32)
-            pcx, pcy = cx - 20, cy
-            draw.ellipse([pcx - pr, pcy - pr, pcx + pr, pcy + pr], fill=(14, 116, 144), outline=outline, width=ow)
+    r_sh = (cx + tw // 2 - 8, ty0 + int(34 * scale))
+    r_ha = (r_sh[0] + int(42 * scale), r_sh[1] + int(18 * scale) + math.sin(t_sec * 2.0) * 10 * scale)
+    _draw_capsule_limb(draw, r_sh, r_ha, int(18 * scale), blue)
+    _draw_shaded_sphere(img, int(r_ha[0]), int(r_ha[1]), int(14 * scale), skin)
 
-            # Shaded continents (vector shapes)
-            draw.polygon([(pcx - 30, pcy - 40), (pcx + 10, pcy - 50), (pcx + 40, pcy - 20), (pcx + 20, pcy + 10), (pcx - 20, pcy + 5)], fill=(34, 197, 94))
-            draw.polygon([(pcx - 55, pcy + 10), (pcx - 10, pcy + 20), (pcx - 25, pcy + 55), (pcx - 50, pcy + 35)], fill=(22, 163, 74))
+    # Round 3D head & neat short black hair
+    head_r = int(66 * scale)
+    head_cy = int(ty0 - head_r + 10)
+    _draw_shaded_sphere(img, cx, head_cy, head_r, skin)
+    draw.pieslice([cx - head_r - 2, head_cy - head_r - 4, cx + head_r + 2, head_cy + int(head_r * 0.25)], start=180, end=360, fill=INK_DEEP)
 
-            # Orbital ring path
-            draw.arc([pcx - int(pr * 1.5), pcy - int(pr * 0.5), pcx + int(pr * 1.5), pcy + int(pr * 0.5)], start=0, end=360, fill=(71, 85, 105), width=1)
+    ey = head_cy + int(4 * scale)
+    dx = int(22 * scale)
+    draw.ellipse([cx - dx - 9, ey - 9, cx - dx + 9, ey + 9], fill=INK_DEEP)
+    draw.ellipse([cx + dx - 9, ey - 9, cx + dx + 9, ey + 9], fill=INK_DEEP)
+    draw.ellipse([cx - dx - 4, ey - 5, cx - dx, ey - 1], fill=(255, 255, 255))
+    draw.ellipse([cx + dx - 4, ey - 5, cx + dx, ey - 1], fill=(255, 255, 255))
 
-            # Orbiting satellite with solar panels
-            sat_ang = t_sec * 1.2
-            sat_x = pcx + int(math.cos(sat_ang) * pr * 1.35)
-            sat_y = pcy + int(math.sin(sat_ang) * pr * 0.45)
-            draw.rectangle([sat_x - 14, sat_y - 4, sat_x + 14, sat_y + 4], fill=(56, 189, 248), outline=outline, width=1)
-            draw.rectangle([sat_x - 6, sat_y - 8, sat_x + 6, sat_y + 8], fill=(226, 232, 240), outline=outline, width=1)
+    my = head_cy + int(28 * scale)
+    mh = int(4 + mouth_open * 16)
+    draw.rounded_rectangle([cx - 16, my - mh // 2, cx + 16, my + mh // 2], radius=8, fill=(244, 63, 94))
 
-        # 5. BRAIN / NERVE / SYNAPSE (Belahan otak detail dengan kerutan gyri/sulci, jaringan sinapsis berpijar)
-        elif prop_type == "brain":
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=(15, 23, 42) if dark_mode else (255, 241, 242))
 
-            # Left and right brain lobes with detailed lobes
-            br_w = int(w * 0.55)
-            br_h = int(h * 0.55)
-            bx0, by0 = cx - br_w // 2, cy - br_h // 2
+# ---------------------------------------------------------------------------
+# Floating Headlines, Pills & Speech Bubble (NO Bottom Narration Subtitles)
+# ---------------------------------------------------------------------------
 
-            # Left lobe (frontal/occipital curve)
-            draw.ellipse([bx0, by0, bx0 + br_w // 2 + 10, by0 + br_h], fill=(244, 114, 182), outline=outline, width=ow)
-            # Right lobe
-            draw.ellipse([bx0 + br_w // 2 - 10, by0, bx0 + br_w, by0 + br_h], fill=(236, 72, 153), outline=outline, width=ow)
+def _draw_top_headline(
+    draw: ImageDraw.ImageDraw,
+    width: int,
+    title: str,
+    is_vertical: bool,
+    dark_bg: bool = False,
+) -> int:
+    """Ref 5 style: Bold yellow uppercase headline with crisp dark stroke, floating directly on sky."""
+    clean = _clean_display_title(title)
+    if not clean:
+        return 48
+    f_head = _load_font(44 if is_vertical else 52, bold=True)
+    max_w = int(width * 0.86)
+    lines = _wrap_text(draw, clean.upper(), f_head, max_w)[:2]
+    y = 44 if not is_vertical else 68
+    fill_col = (250, 204, 21) if not dark_bg else (254, 240, 138)
+    for line in lines:
+        bb = draw.textbbox((0, 0), line, font=f_head)
+        lw = bb[2] - bb[0]
+        _draw_outlined_text(draw, ((width - lw) // 2, y), line, f_head, fill_col, INK_DEEP, stroke_width=6)
+        y += int((bb[3] - bb[1]) + 14)
+    return y + 12
 
-            # Detailed inner gyri / brain fold curves
-            for i in range(5):
-                curve_y = by0 + 24 + i * 18
-                draw.arc([bx0 + 16, curve_y, bx0 + br_w - 16, curve_y + 16], start=30, end=150, fill=(157, 23, 77), width=2)
-                draw.arc([bx0 + 26, curve_y - 6, bx0 + br_w - 26, curve_y + 12], start=180, end=330, fill=(157, 23, 77), width=2)
 
-            # Synaptic sparks / thought glowing nodes
-            for i, (sx, sy) in enumerate([(bx0 + 35, by0 + 30), (bx0 + br_w - 45, by0 + 40), (cx, by0 + br_h - 22)]):
-                pulse = 5 + int(4 * abs(math.sin(t_sec * 3.0 + i)))
-                draw.ellipse([sx - pulse, sy - pulse, sx + pulse, sy + pulse], fill=(250, 204, 21), outline=outline, width=1)
+def _draw_floating_pills(
+    draw: ImageDraw.ImageDraw,
+    width: int,
+    start_y: int,
+    labels: List[str],
+    is_vertical: bool,
+    headline: str = "",
+) -> None:
+    """Ref 1 style: Clean rounded white pill labels with dark outline, arranged cleanly."""
+    if not labels:
+        return
+    clean_head = headline.lower()
+    filtered = [lbl for lbl in labels if lbl.strip().lower() not in clean_head][:2]
+    if not filtered:
+        return
+    f_pill = _load_font(24 if is_vertical else 25, bold=True)
+    measured = []
+    for lbl in filtered:
+        bb = draw.textbbox((0, 0), lbl, font=f_pill)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        measured.append((lbl, bb, tw + 40, th + 18))
 
-        # 6. VOLCANO / GEOLOGY (Stratovolcano, magma conduit, glowing lava, ash plume, rock strata)
-        elif prop_type == "volcano":
-            sky_color = (24, 24, 37) if dark_mode else (254, 243, 199)
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=sky_color)
+    if not is_vertical and len(measured) == 2:
+        # Side-by-side horizontally on widescreen so pills never overlap character hair
+        gap = 18
+        total_w = measured[0][2] + gap + measured[1][2]
+        x = (width - total_w) // 2
+        for lbl, bb, pw, ph in measured:
+            draw.rounded_rectangle([x, start_y, x + pw, start_y + ph], radius=ph // 2, fill=(255, 255, 255), outline=INK_DEEP, width=3)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+            draw.text((x + (pw - tw) // 2 - bb[0], start_y + (ph - th) // 2 - bb[1]), lbl, font=f_pill, fill=INK_DEEP)
+            x += pw + gap
+        return
 
-            # Rock base & strata
-            draw.polygon([(x0 + 20, y1 - 20), (cx - 50, y0 + 110), (cx + 50, y0 + 110), (x1 - 20, y1 - 20)], fill=(71, 85, 105), outline=outline, width=ow)
+    y = start_y
+    for lbl, bb, pw, ph in measured:
+        px = (width - pw) // 2
+        draw.rounded_rectangle([px, y, px + pw, y + ph], radius=ph // 2, fill=(255, 255, 255), outline=INK_DEEP, width=3)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        draw.text((px + (pw - tw) // 2 - bb[0], y + (ph - th) // 2 - bb[1]), lbl, font=f_pill, fill=INK_DEEP)
+        y += ph + 10
 
-            # Erupting crater ash plume (smoke clouds)
-            for i in range(4):
-                sm_ang = t_sec * 1.5 + i * 0.8
-                sm_r = 22 + int(6 * math.sin(sm_ang))
-                sm_x = cx + int(math.sin(sm_ang) * 26)
-                sm_y = y0 + 45 + i * 14
-                draw.ellipse([sm_x - sm_r, sm_y - sm_r, sm_x + sm_r, sm_y + sm_r], fill=(148, 163, 184) if i % 2 == 0 else (100, 116, 139))
 
-            # Magma explosion / embers
-            draw.polygon([(cx - 38, y0 + 110), (cx, y0 + 65), (cx + 38, y0 + 110)], fill=(239, 68, 68), outline=outline, width=1)
-            draw.ellipse([cx - 24, y0 + 85, cx + 24, y0 + 115], fill=(249, 115, 22))
+def _draw_speech_bubble(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    cy: int,
+    text: str,
+) -> None:
+    """Ref 2 style: Floating white speech bubble with pointer tail ('PENGUMUMAN!')."""
+    if not text:
+        return
+    f_bub = _load_font(26, bold=True)
+    bb = draw.textbbox((0, 0), text, font=f_bub)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    bw = tw + 46
+    bh = th + 28
+    x0, y0 = cx - bw // 2, cy - bh // 2
+    draw.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=bh // 2, fill=(255, 255, 255), outline=INK_DEEP, width=3)
+    draw.polygon([(cx + 12, y0 + bh - 3), (cx + 28, y0 + bh + 18), (cx + 32, y0 + bh - 3)], fill=(255, 255, 255))
+    draw.line([(cx + 12, y0 + bh - 1), (cx + 28, y0 + bh + 18), (cx + 32, y0 + bh - 1)], fill=INK_DEEP, width=3)
+    draw.text((x0 + (bw - tw) // 2 - bb[0], y0 + (bh - th) // 2 - bb[1]), text, font=f_bub, fill=INK_DEEP)
 
-            # Lava flows down slope
-            for lx_off in (-34, 34):
-                flow_y = y0 + 115 + int(35 * abs(math.sin(t_sec * 0.8)))
-                draw.line([(cx + lx_off // 2, y0 + 112), (cx + lx_off, flow_y)], fill=(251, 146, 60), width=4)
 
-        # 7. ATOM / PHYSICS (Protons/Neutrons composite nucleus, glowing electron orbits)
-        else:
-            draw.rounded_rectangle([x0, y0, x1, y1], radius=14, fill=(15, 23, 42) if dark_mode else (240, 253, 250))
-
-            # Composite Nucleus (shaded clustered protons & neutrons)
-            nuclei = [(-10, -8, (239, 68, 68)), (10, -6, (59, 130, 246)), (0, 8, (234, 179, 8)), (-6, 6, (239, 68, 68)), (6, 4, (59, 130, 246))]
-            for dx, dy, col in nuclei:
-                _draw_shaded_sphere(img, cx + dx, cy + dy, 14, col)
-
-            # Glowing elliptical orbits
-            rx = int(w * 0.36)
-            ry = int(h * 0.16)
-            for angle in (0, 60, -60):
-                rad = math.radians(angle)
-                pts = []
-                for step in range(40):
-                    th = (step / 40.0) * math.tau
-                    ex = math.cos(th) * rx
-                    ey = math.sin(th) * ry
-                    px = cx + ex * math.cos(rad) - ey * math.sin(rad)
-                    py = cy + ex * math.sin(rad) + ey * math.cos(rad)
-                    pts.append((px, py))
-                draw.polygon(pts, outline=(56, 189, 248))
-
-                # Orbiting glowing electron
-                th_e = t_sec * 2.2 + math.radians(angle)
-                ex = math.cos(th_e) * rx
-                ey = math.sin(th_e) * ry
-                el_x = cx + int(ex * math.cos(rad) - ey * math.sin(rad))
-                el_y = cy + int(ex * math.sin(rad) + ey * math.cos(rad))
-                _draw_shaded_sphere(img, el_x, el_y, 8, (244, 63, 94))
-
+# ---------------------------------------------------------------------------
+# Unified Scene Renderers (2D Flat Vector & Stylized 3D)
+# ---------------------------------------------------------------------------
 
 class FlatVector2DRenderer:
-    """Clean 2D flat-vector / cutout motion graphics renderer with humanoid character."""
+    """Full-screen 2D flat-vector & stickman motion graphics renderer matching Refs 1, 2, 4, 5."""
 
     def __init__(self, width: int, height: int) -> None:
         self.width = width
         self.height = height
         self.is_vertical = height > width
-        self._bg = self._make_bg()
-
-    def _make_bg(self) -> Image.Image:
-        top = np.array([241, 245, 249], dtype=np.float32)   # #F1F5F9 soft studio slate
-        bot = np.array([219, 234, 254], dtype=np.float32)   # #DBEAFE calm sky tint
-        t = np.linspace(0.0, 1.0, self.height, dtype=np.float32)[:, None, None]
-        arr = np.repeat((top * (1.0 - t) + bot * t).astype(np.uint8), self.width, axis=1)
-        return Image.fromarray(arr, mode="RGB")
-
-    def _draw_humanoid_2d(
-        self,
-        draw: ImageDraw.ImageDraw,
-        cx: int,
-        base_y: int,
-        scale: float,
-        primary: Tuple[int, int, int],
-        accent: Tuple[int, int, int],
-        t_sec: float,
-        mouth_open: float,
-    ) -> None:
-        outline = (15, 23, 42)
-        ow = max(3, int(4.5 * scale))
-        skin = (255, 224, 189)
-        hair = (30, 41, 59)
-        pants = (51, 65, 85)
-        shoes = (15, 23, 42)
-        bob = math.sin(t_sec * 1.4) * 3.0 * scale
-
-        # Contact shadow
-        draw.ellipse([cx - int(78 * scale), base_y - int(12 * scale), cx + int(78 * scale), base_y + int(14 * scale)], fill=(15, 23, 42))
-
-        # Legs
-        hip_y = base_y - int(118 * scale) + bob
-        leg_thick = int(32 * scale)
-        left_foot = (cx - int(26 * scale), base_y - int(12 * scale))
-        right_foot = (cx + int(26 * scale), base_y - int(12 * scale))
-        _draw_capsule_limb(draw, (cx - int(22 * scale), hip_y), left_foot, leg_thick, pants, outline, ow)
-        _draw_capsule_limb(draw, (cx + int(22 * scale), hip_y), right_foot, leg_thick, pants, outline, ow)
-
-        sw, sh = int(42 * scale), int(22 * scale)
-        draw.rounded_rectangle([left_foot[0] - sw // 2 - 4, base_y - sh, left_foot[0] + sw // 2 + 6, base_y], radius=10, fill=shoes, outline=outline, width=ow)
-        draw.rounded_rectangle([right_foot[0] - sw // 2 - 4, base_y - sh, right_foot[0] + sw // 2 + 6, base_y], radius=10, fill=shoes, outline=outline, width=ow)
-
-        # Torso
-        torso_w, torso_h = int(106 * scale), int(148 * scale)
-        ty0 = hip_y - torso_h + int(16 * scale)
-
-        # Left Arm (relaxed natural sway)
-        l_sh = (cx - torso_w // 2 + int(8 * scale), ty0 + int(22 * scale))
-        l_el = (l_sh[0] - int(18 * scale), l_sh[1] + int(62 * scale))
-        l_ha = (l_el[0] - int(6 * scale) + math.sin(t_sec * 1.4) * 5.0 * scale, l_el[1] + int(56 * scale))
-        _draw_capsule_limb(draw, l_sh, l_el, int(28 * scale), primary, outline, ow)
-        _draw_capsule_limb(draw, l_el, l_ha, int(24 * scale), primary, outline, ow)
-        hr_h = int(16 * scale)
-        draw.ellipse([l_ha[0] - hr_h, l_ha[1] - hr_h, l_ha[0] + hr_h, l_ha[1] + hr_h], fill=skin, outline=outline, width=ow)
-
-        # Jacket/Shirt
-        draw.rounded_rectangle([cx - torso_w // 2, ty0, cx + torso_w // 2, ty0 + torso_h], radius=int(28 * scale), fill=primary, outline=outline, width=ow)
-        draw.polygon([(cx - int(22 * scale), ty0 + ow), (cx + int(22 * scale), ty0 + ow), (cx, ty0 + int(46 * scale))], fill=accent)
-
-        # Right Arm (presenting gesture toward info card)
-        r_sh = (cx + torso_w // 2 - int(8 * scale), ty0 + int(22 * scale))
-        r_el = (r_sh[0] + int(34 * scale), r_sh[1] + int(48 * scale))
-        r_ha = (r_el[0] + int(48 * scale), r_el[1] - int(26 * scale) + math.sin(t_sec * 1.8) * 10.0 * scale)
-        _draw_capsule_limb(draw, r_sh, r_el, int(28 * scale), primary, outline, ow)
-        _draw_capsule_limb(draw, r_el, r_ha, int(24 * scale), primary, outline, ow)
-        draw.ellipse([r_ha[0] - hr_h, r_ha[1] - hr_h, r_ha[0] + hr_h, r_ha[1] + hr_h], fill=skin, outline=outline, width=ow)
-
-        # Neck & Head with styled hair
-        neck_w, neck_h = int(34 * scale), int(28 * scale)
-        draw.rounded_rectangle([cx - neck_w // 2, ty0 - neck_h + int(8 * scale), cx + neck_w // 2, ty0 + int(12 * scale)], radius=8, fill=_shade(skin, 0.92), outline=outline, width=ow)
-        head_r = int(66 * scale)
-        hcy = int(ty0 - neck_h - head_r * 0.72)
-        ear_r = int(14 * scale)
-        draw.ellipse([cx - head_r - ear_r + 6, hcy - ear_r, cx - head_r + ear_r + 6, hcy + ear_r], fill=skin, outline=outline, width=ow)
-        draw.ellipse([cx + head_r - ear_r - 6, hcy - ear_r, cx + head_r + ear_r - 6, hcy + ear_r], fill=skin, outline=outline, width=ow)
-        draw.ellipse([cx - head_r, hcy - head_r, cx + head_r, hcy + head_r], fill=skin, outline=outline, width=ow)
-        draw.pieslice([cx - head_r - 2, hcy - head_r - 4, cx + head_r + 2, hcy + int(head_r * 0.35)], start=180, end=360, fill=hair, outline=outline, width=ow)
-        draw.ellipse([cx - int(32 * scale), hcy - head_r - int(10 * scale), cx + int(46 * scale), hcy - int(16 * scale)], fill=hair)
-
-        # Alis & Mata dengan kilau
-        ey = hcy + int(4 * scale)
-        dx = int(23 * scale)
-        draw.line([(cx - dx - 11, ey - 18), (cx - dx + 11, ey - 16)], fill=hair, width=max(3, int(4 * scale)))
-        draw.line([(cx + dx - 11, ey - 16), (cx + dx + 11, ey - 18)], fill=hair, width=max(3, int(4 * scale)))
-        er = max(5, int(8 * scale))
-        draw.ellipse([cx - dx - er, ey - er, cx - dx + er, ey + er], fill=outline)
-        draw.ellipse([cx + dx - er, ey - er, cx + dx + er, ey + er], fill=outline)
-
-        # Calm mouth
-        my = hcy + int(30 * scale)
-        mh = int(4 + mouth_open * 12)
-        mw = int(24 * scale)
-        draw.rounded_rectangle([cx - mw // 2, my - mh // 2, cx + mw // 2, my + mh // 2], radius=8, fill=(225, 29, 72), outline=outline, width=2)
+        self._sky_blue = _make_vertical_gradient(width, height, (135, 198, 240), (224, 242, 254))
+        self._sky_peach = _make_vertical_gradient(width, height, (245, 152, 82), (255, 214, 153))
 
     def render(
         self,
         title: str,
-        points: List[str],
-        data_badges: List[str],
-        prop_type: str,
-        char_name: str,
-        primary: Tuple[int, int, int],
-        accent: Tuple[int, int, int],
+        labels: List[str],
+        callout: str,
+        world: str,
         t_sec: float,
         progress: float,
         mouth_open: float,
         prop_info: Optional[Dict[str, object]] = None,
     ) -> Image.Image:
-        img = self._bg.copy()
-        if "bumper" in str(title).lower() or str(prop_type).lower() == "bumper" or "fizzletheory" in str(title).lower() or "fizzle theory" in str(title).lower():
+        if "bumper" in str(title).lower() or "fizzletheory" in str(title).lower() or "fizzle theory" in str(title).lower():
+            img = self._sky_blue.copy()
             _render_channel_bumper(img, self.width, self.height, progress, channel_name="Fizzle Theory", tagline="Curiosity, with a twist!")
             return img
-        title = _clean_display_title(title)
-        char_name = _clean_char_name(char_name)
-        data_badges = _extract_comparison_badges(title, points, data_badges)
-        composite_prop_layer(img, prop_info, (0, 60, self.width, int(self.height * 0.85)), "environment", opacity=0.28)
+
+        img = self._sky_peach.copy() if world == "park" else self._sky_blue.copy()
         draw = ImageDraw.Draw(img)
 
-        floor_y = int(self.height * (0.82 if not self.is_vertical else 0.88))
-        draw.rectangle([0, floor_y, self.width, self.height], fill=(30, 41, 59))
-        draw.line([(0, floor_y), (self.width, floor_y)], fill=(15, 23, 42), width=5)
-
-        # Top pill badge
-        f_pill = _load_font(34 if not self.is_vertical else 30, bold=True)
-        pill_text = title.upper()[:46] or "SCIENCE EXPLAINER"
-        pb = draw.textbbox((0, 0), pill_text, font=f_pill)
-        pw = (pb[2] - pb[0]) + 64
-        ph = 66
-        px = (self.width - pw) // 2 if self.is_vertical else 72
-        py = 48
-        draw.rounded_rectangle([px, py, px + pw, py + ph], radius=33, fill=(15, 23, 42))
-        draw.text((px + 32, py + 12), pill_text, font=f_pill, fill=(255, 255, 255))
-
-        # Smart Data Board
-        if self.is_vertical:
-            x0, y0, x1, y1 = 68, 144, self.width - 68, int(self.height * 0.50)
+        # Draw full-screen world backdrop
+        if world == "park":
+            floor_y = _draw_world_park(draw, self.width, self.height, t_sec)
+        elif world == "street":
+            floor_y = _draw_world_street(draw, self.width, self.height, t_sec)
+        elif world == "bridge":
+            floor_y = _draw_world_bridge(draw, self.width, self.height, t_sec)
         else:
-            x0, y0, x1, y1 = int(self.width * 0.36), 138, self.width - 72, int(self.height * 0.76)
+            floor_y = _draw_world_village(draw, self.width, self.height, t_sec)
 
-        draw.rounded_rectangle([x0 + 8, y0 + 10, x1 + 8, y1 + 10], radius=24, fill=(148, 163, 184))
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=24, fill=(255, 255, 255), outline=(15, 23, 42), width=5)
+        # Composite contextual AI prop cleanly on the open stage (never boxed!)
+        if prop_info is not None:
+            if world == "park":
+                pbox = (int(self.width * 0.62), int(self.height * 0.34), int(self.width * 0.92), floor_y - 30)
+            elif world == "street":
+                pbox = (int(self.width * 0.56), int(self.height * 0.28), int(self.width * 0.92), floor_y - 24)
+            elif world == "bridge":
+                pbox = (int(self.width * 0.58), int(self.height * 0.24), int(self.width * 0.90), int(self.height * 0.54))
+            else:
+                pbox = (int(self.width * 0.50), int(self.height * 0.30), int(self.width * 0.84), floor_y - 36)
+            role = str(prop_info.get("role", "stage_prop"))
+            composite_prop_layer(img, prop_info, pbox, role, opacity=0.96)
 
-        # Detailed Illustration box
-        prop_h = int((y1 - y0) * 0.44)
-        prop_box = (x0 + 36, y0 + 26, x1 - 36, y0 + 26 + prop_h)
-        if not composite_prop_layer(img, prop_info, prop_box, "stage_prop"):
-            RichContextIllustrator.draw_detailed_illustration(img, draw, prop_type, prop_box, t_sec, dark_mode=False)
+        # Draw reference-accurate characters for each world
+        sc = 1.0 if not self.is_vertical else 0.92
+        if world == "park":
+            _draw_stickman_spiky(draw, int(self.width * 0.44 if prop_info else self.width * 0.50), floor_y, sc * 1.15, t_sec, mouth_open)
+        elif world == "street":
+            _draw_stickman_vendor(draw, int(self.width * 0.28), floor_y, sc * 1.05, t_sec, mouth_open)
+            # Red chalkboard sign matching Ref 4 ("BARU DIANGKAT")
+            if labels:
+                sx0 = int(self.width * 0.56)
+                sy0 = int(self.height * 0.30)
+                if not prop_info:
+                    draw.rectangle([sx0 + 142, sy0 + 112, sx0 + 158, floor_y + 4], fill=(120, 78, 42), outline=INK, width=2)
+                    draw.rounded_rectangle([sx0, sy0, sx0 + 300, sy0 + 112], radius=14, fill=(30, 58, 72), outline=(146, 102, 62), width=6)
+                    f_s = _load_font(26, bold=True)
+                    draw.text((sx0 + 24, sy0 + 22), labels[0].upper()[:18], font=f_s, fill=(248, 250, 252))
+                    if len(labels) > 1:
+                        draw.text((sx0 + 24, sy0 + 60), labels[1][:18], font=f_s, fill=(250, 204, 21))
+        elif world == "bridge":
+            _draw_flat_cartoon_person(
+                draw,
+                int(self.width * 0.20),
+                floor_y,
+                sc * 1.02,
+                t_sec,
+                mouth_open,
+                shirt_color=(194, 174, 134),
+                has_peci=True,
+                full_body=True,
+            )
+            _draw_flat_cartoon_person(
+                draw,
+                int(self.width * 0.80),
+                floor_y,
+                sc * 0.90,
+                t_sec,
+                mouth_open * 0.4,
+                shirt_color=(220, 38, 38),
+                red_pattern=True,
+                full_body=True,
+            )
+        else:
+            # Village (Kata Kia style): Kia left + Pak RT right
+            _draw_flat_cartoon_person(
+                draw,
+                int(self.width * 0.24),
+                floor_y,
+                sc * 1.08,
+                t_sec,
+                mouth_open * 0.4,
+                shirt_color=(249, 168, 212),
+                has_long_hair=True,
+                hair_star=True,
+                full_body=False,
+            )
+            _draw_flat_cartoon_person(
+                draw,
+                int(self.width * 0.62 if not self.is_vertical else self.width * 0.68),
+                floor_y,
+                sc * 1.08,
+                t_sec,
+                mouth_open,
+                shirt_color=(52, 134, 96),
+                skin_color=(198, 148, 114),
+                has_peci=True,
+                has_mustache=True,
+                dotted_shirt=True,
+                full_body=False,
+            )
+            if callout:
+                _draw_speech_bubble(draw, int(self.width * 0.62), int(self.height * 0.34), callout)
 
-        # Data Badges row
-        cur_y = prop_box[3] + 22
-        if data_badges:
-            f_stat = _load_font(28 if not self.is_vertical else 24, bold=True)
-            bx = x0 + 36
-            for badge in data_badges:
-                sb = draw.textbbox((0, 0), badge, font=f_stat)
-                bw = (sb[2] - sb[0]) + 40
-                if bx + bw > x1 - 36:
-                    break
-                draw.rounded_rectangle([bx, cur_y, bx + bw, cur_y + 48], radius=24, fill=accent, outline=(15, 23, 42), width=3)
-                draw.text((bx + 20, cur_y + 6), badge, font=f_stat, fill=(15, 23, 42))
-                bx += bw + 16
-            cur_y += 66
+        # Clean floating top headline & optional white pills (NO narration subtitles!)
+        next_y = _draw_top_headline(draw, self.width, title, self.is_vertical, dark_bg=False)
+        if world != "street":
+            _draw_floating_pills(draw, self.width, next_y, labels, self.is_vertical, headline=title)
 
-        # Bullet points
-        f_body = _load_font(28 if not self.is_vertical else 24, bold=False)
-        max_tw = (x1 - x0) - 96
-        for idx, pt in enumerate(points):
-            if progress < idx * 0.14 or cur_y + 40 > y1 - 16:
-                continue
-            draw.ellipse([x0 + 38, cur_y + 8, x0 + 62, cur_y + 32], fill=primary, outline=(15, 23, 42), width=3)
-            for line in _wrap_text(draw, pt, f_body, max_tw - 32)[:2]:
-                draw.text((x0 + 78, cur_y), line, font=f_body, fill=(15, 23, 42))
-                cur_y += 38
-            cur_y += 10
-
-        # Humanoid character
-        cx = int(self.width * (0.18 if not self.is_vertical else 0.50))
-        scale = 1.02 if not self.is_vertical else 0.94
-        self._draw_humanoid_2d(draw, cx, floor_y, scale, primary, accent, t_sec, mouth_open)
-
-        f_name = _load_font(22, bold=True)
-        nb = draw.textbbox((0, 0), char_name, font=f_name)
-        draw.text((cx - (nb[2] - nb[0]) // 2, floor_y + 26), char_name, font=f_name, fill=(241, 245, 249))
         return img
 
 
 class Stylized3DRenderer:
-    """Low-poly / stylized pseudo-3D explainer renderer with humanoid host, prop & Data Board."""
+    """Expressive 3D explainer renderer matching Ref 3 (Kok Bisa Kembang Api 3D)."""
 
     def __init__(self, width: int, height: int) -> None:
         self.width = width
         self.height = height
         self.is_vertical = height > width
-        self._bg = self._make_stage_bg()
-
-    def _make_stage_bg(self) -> Image.Image:
-        top = np.array([15, 23, 42], dtype=np.float32)
-        bot = np.array([30, 64, 115], dtype=np.float32)
-        t = np.linspace(0.0, 1.0, self.height, dtype=np.float32)[:, None, None]
-        arr = np.repeat((top * (1.0 - t) + bot * t).astype(np.uint8), self.width, axis=1)
-        return Image.fromarray(arr, mode="RGB")
-
-    def _draw_humanoid_3d(
-        self,
-        img: Image.Image,
-        draw: ImageDraw.ImageDraw,
-        cx: int,
-        base_y: int,
-        scale: float,
-        primary: Tuple[int, int, int],
-        accent: Tuple[int, int, int],
-        t_sec: float,
-        mouth_open: float,
-    ) -> None:
-        skin = (244, 210, 179)
-        hair = (30, 41, 59)
-        pants = (51, 65, 85)
-        shoes = (15, 23, 42)
-        bob = math.sin(t_sec * 1.3) * 3.0 * scale
-
-        draw.ellipse([cx - int(82 * scale), base_y - int(14 * scale), cx + int(82 * scale), base_y + int(16 * scale)], fill=(8, 12, 22))
-        hip_y = base_y - int(118 * scale) + bob
-        leg_thick = int(34 * scale)
-        _draw_capsule_limb(draw, (cx - int(24 * scale), hip_y), (cx - int(26 * scale), base_y - int(14 * scale)), leg_thick, pants)
-        _draw_capsule_limb(draw, (cx + int(24 * scale), hip_y), (cx + int(26 * scale), base_y - int(14 * scale)), leg_thick, pants)
-        draw.rounded_rectangle([cx - int(50 * scale), base_y - int(24 * scale), cx - int(2 * scale), base_y], radius=12, fill=shoes)
-        draw.rounded_rectangle([cx + int(2 * scale), base_y - int(24 * scale), cx + int(50 * scale), base_y], radius=12, fill=shoes)
-
-        torso_w, torso_h = int(112 * scale), int(152 * scale)
-        ty0 = hip_y - torso_h + int(18 * scale)
-
-        l_sh = (cx - torso_w // 2 + int(4 * scale), ty0 + int(28 * scale))
-        l_el = (l_sh[0] - int(22 * scale), l_sh[1] + int(62 * scale))
-        l_ha = (l_el[0] - int(8 * scale), l_el[1] + int(56 * scale) + math.sin(t_sec * 1.3) * 4)
-        _draw_capsule_limb(draw, l_sh, l_el, int(30 * scale), _shade(primary, 0.86))
-        _draw_capsule_limb(draw, l_el, l_ha, int(26 * scale), _shade(primary, 0.86))
-        _draw_shaded_sphere(img, int(l_ha[0]), int(l_ha[1]), int(17 * scale), skin)
-
-        draw.rounded_rectangle([cx - torso_w // 2, ty0, cx + torso_w // 2, ty0 + torso_h], radius=int(42 * scale), fill=primary)
-        draw.rounded_rectangle([cx - torso_w // 2 + 8, ty0 + 8, cx + torso_w // 2 - 22, ty0 + torso_h - 14], radius=int(36 * scale), fill=_shade(primary, 1.12))
-        _draw_shaded_sphere(img, cx, int(ty0 + int(26 * scale)), int(22 * scale), accent)
-
-        r_sh = (cx + torso_w // 2 - int(4 * scale), ty0 + int(28 * scale))
-        r_el = (r_sh[0] + int(34 * scale), r_sh[1] + int(46 * scale))
-        r_ha = (r_el[0] + int(48 * scale), r_el[1] - int(24 * scale) + math.sin(t_sec * 1.7) * 9.0 * scale)
-        _draw_capsule_limb(draw, r_sh, r_el, int(30 * scale), primary)
-        _draw_capsule_limb(draw, r_el, r_ha, int(26 * scale), primary)
-        _draw_shaded_sphere(img, int(r_ha[0]), int(r_ha[1]), int(17 * scale), skin)
-
-        _draw_shaded_sphere(img, cx, int(ty0 - int(8 * scale)), int(22 * scale), _shade(skin, 0.90))
-        head_r = int(68 * scale)
-        head_cy = int(ty0 - head_r * 1.02)
-        _draw_shaded_sphere(img, cx, head_cy, head_r, skin)
-        draw.pieslice([cx - head_r - 2, head_cy - head_r - 4, cx + head_r + 2, head_cy + int(head_r * 0.28)], start=180, end=360, fill=hair)
-
-        ey = head_cy + int(4 * scale)
-        dx = int(24 * scale)
-        draw.ellipse([cx - dx - 9, ey - 9, cx - dx + 9, ey + 9], fill=(15, 23, 42))
-        draw.ellipse([cx + dx - 9, ey - 9, cx + dx + 9, ey + 9], fill=(15, 23, 42))
-        draw.ellipse([cx - dx - 4, ey - 5, cx - dx, ey - 1], fill=(255, 255, 255))
-        draw.ellipse([cx + dx - 4, ey - 5, cx + dx, ey - 1], fill=(255, 255, 255))
-
-        my = head_cy + int(30 * scale)
-        mh = int(4 + mouth_open * 12)
-        mw = int(24 * scale)
-        draw.rounded_rectangle([cx - mw // 2, my - mh // 2, cx + mw // 2, my + mh // 2], radius=8, fill=(244, 63, 94))
+        self._bg = _make_vertical_gradient(width, height, (12, 18, 38), (30, 41, 82))
 
     def render(
         self,
         title: str,
-        points: List[str],
-        data_badges: List[str],
-        prop_type: str,
-        char_name: str,
-        primary: Tuple[int, int, int],
-        accent: Tuple[int, int, int],
+        labels: List[str],
+        callout: str,
+        world: str,
         t_sec: float,
         progress: float,
         mouth_open: float,
         prop_info: Optional[Dict[str, object]] = None,
     ) -> Image.Image:
         img = self._bg.copy()
-        if "bumper" in str(title).lower() or str(prop_type).lower() == "bumper" or "fizzletheory" in str(title).lower() or "fizzle theory" in str(title).lower():
+        if "bumper" in str(title).lower() or "fizzletheory" in str(title).lower() or "fizzle theory" in str(title).lower():
             _render_channel_bumper(img, self.width, self.height, progress, channel_name="Fizzle Theory", tagline="Curiosity, with a twist!")
             return img
-        title = _clean_display_title(title)
-        char_name = _clean_char_name(char_name)
-        data_badges = _extract_comparison_badges(title, points, data_badges)
-        composite_prop_layer(img, prop_info, (0, 60, self.width, int(self.height * 0.85)), "environment", opacity=0.28)
+
         draw = ImageDraw.Draw(img)
+        floor_y = _draw_world_fireworks_3d(img, draw, self.width, self.height, t_sec)
 
-        floor_y = int(self.height * (0.81 if not self.is_vertical else 0.88))
-        draw.polygon([(0, floor_y), (int(self.width * 0.24), floor_y - 110), (int(self.width * 0.48), floor_y)], fill=(23, 37, 84))
-        draw.polygon([(int(self.width * 0.50), floor_y), (int(self.width * 0.78), floor_y - 130), (self.width, floor_y)], fill=(19, 78, 74))
-        draw.rectangle([0, floor_y, self.width, self.height], fill=(17, 24, 39))
-        draw.line([(0, floor_y), (self.width, floor_y)], fill=_shade(primary, 0.9), width=3)
+        # Composite contextual AI prop on open 3D stage if available
+        if prop_info is not None:
+            pbox = (
+                int(self.width * 0.42),
+                int(self.height * 0.24),
+                int(self.width * 0.88),
+                floor_y - 24,
+            )
+            role = str(prop_info.get("role", "stage_prop"))
+            composite_prop_layer(img, prop_info, pbox, role, opacity=0.96)
 
-        # Smart Data Board
-        if self.is_vertical:
-            x0, y0, x1, y1 = 68, 86, self.width - 68, int(self.height * 0.49)
-        else:
-            x0, y0, x1, y1 = int(self.width * 0.36), 96, self.width - 72, int(self.height * 0.75)
+        cx = int(self.width * (0.22 if not self.is_vertical else 0.50))
+        scale = 1.08 if not self.is_vertical else 0.98
+        _draw_host_3d(img, draw, cx, floor_y, scale, t_sec, mouth_open)
 
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=28, fill=(24, 34, 53), outline=_shade(primary, 0.85), width=3)
-
-        f_title = _load_font(36 if not self.is_vertical else 30, bold=True)
-        draw.text((x0 + 36, y0 + 24), (title.upper()[:40] or "EXPLAINER"), font=f_title, fill=accent)
-
-        # Detailed Illustration box
-        prop_h = int((y1 - y0) * 0.42)
-        prop_box = (x0 + 36, y0 + 82, x1 - 36, y0 + 82 + prop_h)
-        if not composite_prop_layer(img, prop_info, prop_box, "stage_prop"):
-            RichContextIllustrator.draw_detailed_illustration(img, draw, prop_type, prop_box, t_sec, dark_mode=True)
-
-        cur_y = prop_box[3] + 22
-        if data_badges:
-            f_stat = _load_font(26 if not self.is_vertical else 22, bold=True)
-            bx = x0 + 36
-            for badge in data_badges:
-                sb = draw.textbbox((0, 0), badge, font=f_stat)
-                bw = (sb[2] - sb[0]) + 36
-                if bx + bw > x1 - 36:
-                    break
-                draw.rounded_rectangle([bx, cur_y, bx + bw, cur_y + 44], radius=22, fill=primary)
-                draw.text((bx + 18, cur_y + 6), badge, font=f_stat, fill=(255, 255, 255))
-                bx += bw + 14
-            cur_y += 62
-
-        f_body = _load_font(28 if not self.is_vertical else 24, bold=False)
-        max_tw = (x1 - x0) - 80
-        for idx, pt in enumerate(points):
-            if progress < idx * 0.14 or cur_y + 38 > y1 - 16:
-                continue
-            for line in _wrap_text(draw, f"• {pt}", f_body, max_tw)[:2]:
-                draw.text((x0 + 36, cur_y), line, font=f_body, fill=(241, 245, 249))
-                cur_y += 38
-            cur_y += 10
-
-        cx = int(self.width * (0.18 if not self.is_vertical else 0.50))
-        scale = 1.04 if not self.is_vertical else 0.96
-        self._draw_humanoid_3d(img, draw, cx, floor_y, scale, primary, accent, t_sec, mouth_open)
-
-        f_name = _load_font(22, bold=True)
-        nb = draw.textbbox((0, 0), char_name, font=f_name)
-        draw.text((cx - (nb[2] - nb[0]) // 2, floor_y + 24), char_name, font=f_name, fill=(203, 213, 225))
+        next_y = _draw_top_headline(draw, self.width, title, self.is_vertical, dark_bg=True)
+        _draw_floating_pills(draw, self.width, next_y, labels, self.is_vertical, headline=title)
         return img
 
 
@@ -848,12 +1299,18 @@ class ModernExplainerEngine:
         height: int = 1080,
         fps: int = 30,
         default_style: str = "auto",
+        gemini_client: Optional[object] = None,
+        auto_generate_props: bool = True,
+        logger: Optional[object] = None,
     ) -> None:
         self.assets_dir = Path(assets_dir) if assets_dir else Path("assets")
         self.width = int(width)
         self.height = int(height)
         self.fps = int(fps)
         self.default_style = default_style
+        self.gemini_client = gemini_client
+        self.auto_generate_props = auto_generate_props
+        self.logger = logger
         self._characters_cache: Dict[str, Dict[str, object]] = {}
         self._load_character_profiles()
         self.flat_2d = FlatVector2DRenderer(self.width, self.height)
@@ -871,39 +1328,15 @@ class ModernExplainerEngine:
             except Exception:
                 continue
 
-    def _get_character_info(self, scene_dict: Dict[str, object]) -> Tuple[str, Tuple[int, int, int], Tuple[int, int, int]]:
-        refs = scene_dict.get("character_references") or scene_dict.get("characters_present") or []
-        cid = str(refs[0]).strip().lower() if isinstance(refs, list) and refs else ""
-        profile = self._characters_cache.get(cid)
-        if not profile and self._characters_cache:
-            cid, profile = next(iter(self._characters_cache.items()))
-        if profile:
-            name = str(profile.get("name", cid.replace("char_", "").title() or "Pip"))
-            palette = profile.get("color_palette")
-            if isinstance(palette, list) and len(palette) >= 2:
-                return name, _hex_to_rgb(str(palette[0]), (37, 99, 235)), _hex_to_rgb(str(palette[1]), (250, 204, 21))
-            primary = _hex_to_rgb(str(profile.get("primary_color", "#2563EB")), (37, 99, 235))
-            accent = _hex_to_rgb(str(profile.get("accent_color", "#FACC15")), (250, 204, 21))
-            return name, primary, accent
-        return "Pip", (37, 99, 235), (250, 204, 21)
-
-    def _extract_points(self, scene_dict: Dict[str, object]) -> List[str]:
-        raw = scene_dict.get("key_points") or scene_dict.get("on_screen_text") or []
-        if isinstance(raw, list) and raw:
-            cleaned = [str(p).strip() for p in raw if str(p).strip()]
-            if cleaned:
-                return cleaned[:3]
-        narration = str(scene_dict.get("narration_segment", "")).strip()
-        if not narration:
-            return ["Clear step-by-step science explanation."]
-        sentences = [s.strip() for s in narration.replace("!", ".").replace("?", ".").split(".") if s.strip()]
-        return [s[:92] + ("..." if len(s) > 92 else "") for s in sentences[:3]] or [narration[:92]]
-
-    def _pick_style(self, scene_dict: Dict[str, object]) -> str:
+    def _pick_style(self, scene_dict: Dict[str, object], world: Optional[str] = None) -> str:
         if self.default_style in ("flat_vector_2d", "stylized_3d"):
             return self.default_style
+        if world == "fireworks_3d":
+            return "stylized_3d"
+        if world in ("park", "village", "street", "bridge"):
+            return "flat_vector_2d"
         num = int(scene_dict.get("scene_number", 1) or 1)
-        return "stylized_3d" if num % 2 == 1 else "stylized_3d"
+        return "flat_vector_2d" if num % 2 == 0 else "stylized_3d"
 
     def iter_scene_frames(
         self,
@@ -915,13 +1348,18 @@ class ModernExplainerEngine:
         total_frames = max(1, int(round(duration_seconds * self.fps)))
         env = _extract_smooth_lip_sync(scene_wav_path, self.fps, duration_seconds)
         title = str(scene_dict.get("chapter_title") or scene_dict.get("title") or "Science Concept")
-        points = self._extract_points(scene_dict)
-        data_badges = _extract_data_badges(scene_dict)
-        prop_type = RichContextIllustrator.detect_prop(scene_dict)
-        prop_info = resolve_scene_prop(scene_dict, props_dir=self.assets_dir / "props")
-        char_name, primary, accent = self._get_character_info(scene_dict)
-        style = self._pick_style(scene_dict)
-        renderer = self.stylized_3d
+        labels = _extract_short_labels(scene_dict)
+        callout = _extract_speech_callout(scene_dict)
+        world = _detect_scene_world(scene_dict)
+        prop_info = resolve_or_generate_scene_prop(
+            scene_dict,
+            props_dir=self.assets_dir / "props",
+            gemini_client=self.gemini_client,
+            auto_generate=self.auto_generate_props,
+            logger=self.logger,
+        )
+        style = self._pick_style(scene_dict, world=world)
+        renderer = self.stylized_3d if style == "stylized_3d" else self.flat_2d
 
         for idx in range(total_frames):
             if cancel_check and not cancel_check():
@@ -931,18 +1369,19 @@ class ModernExplainerEngine:
             mouth = env[idx] if idx < len(env) else 0.0
             yield renderer.render(
                 title=title,
-                points=points,
-                data_badges=data_badges,
-                prop_type=prop_type,
-                char_name=char_name,
-                primary=primary,
-                accent=accent,
+                labels=labels,
+                callout=callout,
+                world=world,
                 t_sec=t_sec,
                 progress=progress,
                 mouth_open=mouth,
                 prop_info=prop_info,
             )
 
+
+# ---------------------------------------------------------------------------
+# Preserved Channel Bumper (Fizzle Theory)
+# ---------------------------------------------------------------------------
 
 def _draw_dynamic_pill(
     draw,
@@ -974,12 +1413,10 @@ def _render_channel_bumper(
     channel_name: str = "Fizzle Theory",
     tagline: str = "Curiosity, with a twist!",
 ) -> None:
-    from PIL import ImageDraw, ImageFont
     draw = ImageDraw.Draw(canvas, "RGBA")
     cx, cy = width // 2, height // 2
     ease = 1.0 - (1.0 - min(1.0, progress * 2.2)) ** 3
 
-    # Latar lingkaran aksen modern
     r_outer = int(260 + 25 * ease)
     r_inner = int(190 + 18 * ease)
     draw.ellipse([cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer], fill=(30, 41, 59, 140), outline=(56, 189, 248, 120), width=4)
@@ -993,16 +1430,13 @@ def _render_channel_bumper(
         f_title = ImageFont.load_default()
         f_tag = ImageFont.load_default()
 
-    # Nama channel
     tb_t = draw.textbbox((0, 0), channel_name, font=f_title)
     tw_t, th_t = tb_t[2] - tb_t[0], tb_t[3] - tb_t[1]
     draw.text((cx - tw_t // 2 - tb_t[0], cy - th_t - 10 - tb_t[1]), channel_name, fill=(248, 250, 252, 255), font=f_title)
 
-    # Garis aksen dinamis
     line_w = int(min(tw_t + 60, width * 0.5) * ease)
     draw.rounded_rectangle([cx - line_w // 2, cy + 6, cx + line_w // 2, cy + 14], radius=4, fill=(250, 204, 21, 255))
 
-    # Tagline di dalam pill dinamis
     _draw_dynamic_pill(
         draw,
         width=width,
@@ -1016,49 +1450,3 @@ def _render_channel_bumper(
         pad_x=40,
         pad_y=14,
     )
-
-
-def _clean_display_title(raw_title: str) -> str:
-    t = str(raw_title or "").strip()
-    # Hapus prefix seperti "Cold Open Hook:", "Hook -", "Act 1:", "Scene 02:"
-    t = re.sub(
-        r"^(?:cold\s*open\s*hook|cold\s*open|opening\s*hook|hook|intro(?:duction)?|outro|cta|act\s*\d+|scene\s*\d+[a-z]?)\s*[:\-–—|]*\s*",
-        "",
-        t,
-        flags=re.IGNORECASE,
-    )
-    # Jika seluruh judul memang hanya label scene, kosongkan
-    if re.fullmatch(
-        r"(?:cold\s*open\s*hook|cold\s*open|opening\s*hook|hook|intro(?:duction)?|outro|cta|act\s*\d+|scene\s*\d+[a-z]?)",
-        t.strip(),
-        flags=re.IGNORECASE,
-    ):
-        return ""
-    return t.strip()
-
-
-def _clean_char_name(name: str) -> str:
-    # Poin 3: Tidak perlu menampilkan nama karakter "Nova" di video
-    if str(name or "").strip().lower() in ("nova", "host", "narrator", "dr. nova"):
-        return ""
-    return str(name or "").strip()
-
-
-def _extract_comparison_badges(title: str, points: List[str], existing: List[str]) -> List[str]:
-    # Poin 5: Jika ada angka perbandingan di judul/poin, otomatis jadikan badge presentasi
-    badges = [str(b).strip() for b in (existing or []) if str(b).strip()]
-    if badges:
-        return badges[:4]
-    blob = " ".join([str(title or "")] + [str(pt or "") for pt in (points or [])])
-    found = re.findall(
-        r"\d+(?:\.\d+)?\s*(?:%|x|×|times|vs\.?|to|km/h|mph|m/s|ms|sec|s|min|hr|kg|g|lb|°C|°F|Hz|dB|million|billion|trillion)",
-        blob,
-        flags=re.IGNORECASE,
-    )
-    # Tambahkan juga pola "A vs B" jika ada angka di sekitarnya
-    uniq = []
-    for item in found:
-        clean = item.strip()
-        if clean.lower() not in [u.lower() for u in uniq]:
-            uniq.append(clean)
-    return uniq[:4]

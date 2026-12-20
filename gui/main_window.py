@@ -1,4 +1,4 @@
-﻿"""Main desktop window for Fun Science & Explainers AI Studio."""
+"""Main desktop window for Fun Science & Explainers AI Studio."""
 
 import json
 import os
@@ -664,7 +664,7 @@ class MainWindow(QMainWindow):
         form.addRow("", btn_row)
 
         prop_btn_row = QHBoxLayout()
-        self.gen_builtin_props_btn = QPushButton("Generate All Built-In Props (Local, \)")
+        self.gen_builtin_props_btn = QPushButton("Generate All Built-In Props (Local, $0)")
         self.gen_builtin_props_btn.clicked.connect(self._on_generate_builtin_props)
         self.gen_ai_prop_btn = QPushButton("Generate Custom Object with AI (Cache)")
         self.gen_ai_prop_btn.clicked.connect(self._on_generate_ai_prop)
@@ -1040,14 +1040,22 @@ class MainWindow(QMainWindow):
 
     def _on_generate_builtin_props(self) -> None:
         try:
-            from visual.prop_library_generator import generate_builtin_prop_pack
+            from visual.prop_library_generator import (
+                generate_builtin_chibi_prop_pack,
+                generate_builtin_prop_pack,
+            )
             files = generate_builtin_prop_pack()
+            chibi_files = generate_builtin_chibi_prop_pack()
             QMessageBox.information(
                 self,
                 "Prop Library Updated",
-                f"Berhasil membuat {len(files)} aset objek lokal (\) di assets/props/.",
+                f"Berhasil membuat {len(files)} aset objek lokal ($0) di assets/props/ "
+                f"dan {len(chibi_files)} aset bergaya chibi di assets/props/chibi/.",
             )
-            self.logger.info(f"[Props] Generated {len(files)} built-in props in assets/props/")
+            self.logger.info(
+                f"[Props] Generated {len(files)} built-in props in assets/props/ "
+                f"and {len(chibi_files)} chibi props in assets/props/chibi/"
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Prop Library Error", str(exc))
 
@@ -1061,6 +1069,8 @@ class MainWindow(QMainWindow):
             return
         from PySide6.QtCore import QThread, Signal
         target_name = obj_name.strip()
+        anim_mode = self.anim_engine_combo.currentData() or "procedural_chibi"
+        is_chibi = anim_mode in ("procedural_chibi", "classic")
         self.gen_ai_prop_btn.setEnabled(False)
         self.gen_ai_prop_btn.setText("Generating... (Check Log)")
 
@@ -1068,20 +1078,30 @@ class MainWindow(QMainWindow):
             done = Signal(str)
             fail = Signal(str)
 
-            def __init__(self, settings, client_ref, name):
+            def __init__(self, settings, client_ref, name, use_chibi):
                 super().__init__()
                 self._settings = settings
                 self._client = client_ref
                 self._name = name
+                self._use_chibi = use_chibi
 
             def run(self):
                 try:
-                    from visual.prop_library_generator import generate_ai_prop
+                    from visual.prop_library_generator import (
+                        CHIBI_PROPS_DIR,
+                        PROPS_DIR,
+                        generate_ai_prop,
+                    )
                     c = self._client
                     if c is None:
                         from ai.gemini_client import GeminiClient
                         c = GeminiClient(self._settings)
-                    out_p = generate_ai_prop(self._name, c)
+                    out_p = generate_ai_prop(
+                        self._name,
+                        c,
+                        props_dir=CHIBI_PROPS_DIR if self._use_chibi else PROPS_DIR,
+                        style="chibi" if self._use_chibi else "flat",
+                    )
                     self.done.emit(str(out_p))
                 except Exception as e:
                     self.fail.emit(str(e))
@@ -1101,7 +1121,7 @@ class MainWindow(QMainWindow):
             self.gen_ai_prop_btn.setText("Generate Custom Object with AI (Cache)")
             QMessageBox.critical(self, "AI Prop Error", err)
 
-        self._ai_prop_worker = _AiPropWorker(self.settings, getattr(self, "gemini_client", None), target_name)
+        self._ai_prop_worker = _AiPropWorker(self.settings, getattr(self, "gemini_client", None), target_name, is_chibi)
         self._ai_prop_worker.done.connect(_on_done)
         self._ai_prop_worker.fail.connect(_on_fail)
         self._ai_prop_worker.start()

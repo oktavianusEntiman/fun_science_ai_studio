@@ -1,0 +1,155 @@
+{
+  "placement": "stage_prop",
+  "shapes": [
+    {
+      "type": "rect",
+      "fill": "#1E293B",
+      "x0": 0,
+      "y0": 0,
+      "x1": 640,
+      "y1": 360
+    },
+    {
+      "type": "ellipse",
+      "fill": "#334155",
+      "x0": 320,
+      "y0": 300,
+      "x1": 560,
+      "y1": 330
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#0EA5E9",
+      "x0": 300,
+      "y0": 40,
+      "x1": 340,
+      "y1": 70
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#38BDF8",
+      "x0": 300,
+      "y0": 80,
+      "x1": 340,
+      "y1": 105
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#BAE6FD",
+      "x0": 302,
+      "y0": 108,
+      "x1": 338,
+      "y1": 118
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#38BDF8",
+      "x0": 300,
+      "y0": 121,
+      "x1": 340,
+      "y1": 146
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#BAE6FD",
+      "x0": 302,
+      "y0": 149,
+      "x1": 338,
+      "y1": 155
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#38BDF8",
+      "x0": 300,
+      "y0": 158,
+      "x1": 340,
+      "y1": 183
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#BAE6FD",
+      "x0": 302,
+      "y0": 186,
+      "x1": 338,
+      "y1": 191
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#38BDF8",
+      "x0": 300,
+      "y0": 194,
+      "x1": 340,
+      "y1": 219
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#BAE6FD",
+      "x0": 302,
+      "y0": 222,
+      "x1": 338,
+      "y1": 226
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#38BDF8",
+      "x0": 300,
+      "y0": 229,
+      "x1": 340,
+      "y1": 254
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#38BDF8",
+      "x0": 300,
+      "y0": 260,
+      "x1": 340,
+      "y1": 290
+    },
+    {
+      "type": "line",
+      "fill": "#EF4444",
+      "outline": "#EF4444",
+      "width": 4,
+      "x0": 240,
+      "y0": 60,
+      "x1": 240,
+      "y1": 140
+    },
+    {
+      "type": "polygon",
+      "fill": "#EF4444",
+      "points": [
+        [
+          235,
+          135
+        ],
+        [
+          245,
+          135
+        ],
+        [
+          240,
+          150
+        ]
+      ]
+    },
+    {
+      "type": "line",
+      "fill": "#38BDF8",
+      "outline": "#38BDF8",
+      "width": 2,
+      "x0": 350,
+      "y0": 105,
+      "x1": 390,
+      "y1": 105
+    },
+    {
+      "type": "ellipse",
+      "fill": "#38BDF8",
+      "x0": 388,
+      "y0": 102,
+      "x1": 394,
+      "y1": 108
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "placement": "handheld",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "line",
+      "x0": 356,
+      "y0": 214,
+      "x1": 442,
+      "y1": 300,
+      "fill": "#1A1E30",
+      "width": 32
+    },
+    {
+      "type": "line",
+      "x0": 356,
+      "y0": 214,
+      "x1": 442,
+      "y1": 300,
+      "fill": "#F59E0B",
+      "width": 20
+    },
+    {
+      "type": "ellipse",
+      "x0": 206,
+      "y0": 64,
+      "x1": 376,
+      "y1": 234,
+      "fill": "#F43F5E",
+      "outline": "#1A1E30",
+      "width": 7
+    },
+    {
+      "type": "ellipse",
+      "x0": 228,
+      "y0": 86,
+      "x1": 354,
+      "y1": 212,
+      "fill": "#BAE6FD",
+      "outline": "#1A1E30",
+      "width": 5
+    },
+    {
+      "type": "ellipse",
+      "x0": 248,
+      "y0": 106,
+      "x1": 292,
+      "y1": 144,
+      "fill": "#FFFFFF"
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "placement": "stage_prop",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "rounded_rect",
+      "fill": "#FFE4E6",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 40,
+      "y0": 40,
+      "x1": 600,
+      "y1": 320
+    },
+    {
+      "type": "rect",
+      "fill": "#FFB6C1",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 40,
+      "y0": 260,
+      "x1": 600,
+      "y1": 320
+    },
+    {
+      "type": "ellipse",
+      "fill": "#A78BFA",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 420,
+      "y0": 80,
+      "x1": 520,
+      "y1": 180
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 440,
+      "y0": 100,
+      "x1": 500,
+      "y1": 160
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 455,
+      "y0": 120,
+      "x1": 465,
+      "y1": 135
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 475,
+      "y0": 120,
+      "x1": 485,
+      "y1": 135
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FF8DA1",
+      "x0": 448,
+      "y0": 135,
+      "x1": 460,
+      "y1": 143
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FF8DA1",
+      "x0": 480,
+      "y0": 135,
+      "x1": 492,
+      "y1": 143
+    },
+    {
+      "type": "line",
+      "fill": "#38BDF8",
+      "outline": "#38BDF8",
+      "width": 8,
+      "x0": 100,
+      "y0": 220,
+      "x1": 420,
+      "y1": 220
+    },
+    {
+      "type": "line",
+      "fill": "#38BDF8",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 200,
+      "y0": 220,
+      "x1": 450,
+      "y1": 140
+    },
+    {
+      "type": "line",
+      "fill": "#EF4444",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 100,
+      "y0": 260,
+      "x1": 350,
+      "y1": 320
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 60,
+      "y0": 60,
+      "x1": 100,
+      "y1": 90
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 530,
+      "y0": 50,
+      "x1": 570,
+      "y1": 75
+    }
+  ]
+}

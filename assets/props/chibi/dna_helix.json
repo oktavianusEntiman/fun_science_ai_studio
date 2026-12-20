@@ -1,0 +1,126 @@
+{
+  "placement": "stage_prop",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "line",
+      "x0": 236,
+      "y0": 52,
+      "x1": 404,
+      "y1": 308,
+      "fill": "#1A1E30",
+      "width": 20
+    },
+    {
+      "type": "line",
+      "x0": 404,
+      "y0": 52,
+      "x1": 236,
+      "y1": 308,
+      "fill": "#1A1E30",
+      "width": 20
+    },
+    {
+      "type": "line",
+      "x0": 236,
+      "y0": 52,
+      "x1": 404,
+      "y1": 308,
+      "fill": "#38BDF8",
+      "width": 12
+    },
+    {
+      "type": "line",
+      "x0": 404,
+      "y0": 52,
+      "x1": 236,
+      "y1": 308,
+      "fill": "#F472B6",
+      "width": 12
+    },
+    {
+      "type": "rounded_rect",
+      "x0": 256,
+      "y0": 80,
+      "x1": 384,
+      "y1": 100,
+      "radius": 10,
+      "fill": "#FDE047",
+      "outline": "#1A1E30",
+      "width": 4
+    },
+    {
+      "type": "rounded_rect",
+      "x0": 280,
+      "y0": 134,
+      "x1": 360,
+      "y1": 154,
+      "radius": 10,
+      "fill": "#4ADE80",
+      "outline": "#1A1E30",
+      "width": 4
+    },
+    {
+      "type": "rounded_rect",
+      "x0": 280,
+      "y0": 208,
+      "x1": 360,
+      "y1": 228,
+      "radius": 10,
+      "fill": "#4ADE80",
+      "outline": "#1A1E30",
+      "width": 4
+    },
+    {
+      "type": "rounded_rect",
+      "x0": 256,
+      "y0": 262,
+      "x1": 384,
+      "y1": 282,
+      "radius": 10,
+      "fill": "#FDE047",
+      "outline": "#1A1E30",
+      "width": 4
+    },
+    {
+      "type": "ellipse",
+      "x0": 220,
+      "y0": 36,
+      "x1": 252,
+      "y1": 68,
+      "fill": "#38BDF8",
+      "outline": "#1A1E30",
+      "width": 5
+    },
+    {
+      "type": "ellipse",
+      "x0": 388,
+      "y0": 36,
+      "x1": 420,
+      "y1": 68,
+      "fill": "#F472B6",
+      "outline": "#1A1E30",
+      "width": 5
+    },
+    {
+      "type": "ellipse",
+      "x0": 220,
+      "y0": 292,
+      "x1": 252,
+      "y1": 324,
+      "fill": "#F472B6",
+      "outline": "#1A1E30",
+      "width": 5
+    },
+    {
+      "type": "ellipse",
+      "x0": 388,
+      "y0": 292,
+      "x1": 420,
+      "y1": 324,
+      "fill": "#38BDF8",
+      "outline": "#1A1E30",
+      "width": 5
+    }
+  ]
+}

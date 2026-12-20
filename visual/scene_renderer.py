@@ -17,6 +17,7 @@ from visual.kokbisa_motion_engine import KokBisaMotionEngine
 from visual.engine_registry import AnimationEngineManager
 from visual.hybrid_2_5d_engine import Hybrid25DDynamicEngine
 from visual.modern_explainer_engine import ModernExplainerEngine
+from visual.prop_library_generator import CHIBI_PROPS_DIR
 
 
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -68,6 +69,9 @@ class SceneRenderer:
                 width=width,
                 height=height,
                 fps=fps,
+                gemini_client=gemini_client,
+                auto_generate_props=True,
+                logger=self.logger,
             )
             self.logger.info("[Visual] Engine aktif: ModernExplainerEngine (2D Flat Vector & Stylized 3D)")
         elif self.engine_mode == "hybrid_2_5d_dynamic":
@@ -101,11 +105,24 @@ class SceneRenderer:
                 logger=self.logger,
             )
         else:
+            chibi_props_dir = (
+                characters_dir.parent / "props" / "chibi"
+                if characters_dir
+                else CHIBI_PROPS_DIR
+            )
             self.anim_engine = AnimationEngine(
                 width=width,
                 height=height,
                 characters_dir=characters_dir,
                 flow_imports_dir=flow_imports_dir,
+                props_dir=chibi_props_dir,
+                gemini_client=gemini_client,
+                auto_generate_props=True,
+                logger=self.logger,
+            )
+            self.logger.info(
+                "[Visual] Engine aktif: AnimationEngine (procedural_chibi + chibi props: %s)",
+                chibi_props_dir,
             )
 
     def _find_flow_media(

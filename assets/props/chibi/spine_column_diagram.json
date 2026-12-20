@@ -1,0 +1,210 @@
+{
+  "placement": "stage_prop",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "rounded_rect",
+      "fill": "#FFE5EC",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 260,
+      "y0": 40,
+      "x1": 380,
+      "y1": 320
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FF8FAB",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 280,
+      "y0": 50,
+      "x1": 360,
+      "y1": 80
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FB6F92",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 275,
+      "y0": 90,
+      "x1": 365,
+      "y1": 120
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FF8FAB",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 280,
+      "y0": 130,
+      "x1": 360,
+      "y1": 160
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FB6F92",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 275,
+      "y0": 170,
+      "x1": 365,
+      "y1": 200
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FF8FAB",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 280,
+      "y0": 210,
+      "x1": 360,
+      "y1": 240
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FB6F92",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 275,
+      "y0": 250,
+      "x1": 365,
+      "y1": 280
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#A0C4FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 290,
+      "y0": 81,
+      "x1": 350,
+      "y1": 89
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#A0C4FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 290,
+      "y0": 121,
+      "x1": 350,
+      "y1": 129
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#A0C4FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 290,
+      "y0": 161,
+      "x1": 350,
+      "y1": 169
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#A0C4FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 290,
+      "y0": 201,
+      "x1": 350,
+      "y1": 209
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#A0C4FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 290,
+      "y0": 241,
+      "x1": 350,
+      "y1": 249
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 305,
+      "y0": 100,
+      "x1": 313,
+      "y1": 110
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 327,
+      "y0": 100,
+      "x1": 335,
+      "y1": 110
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFB5A7",
+      "x0": 298,
+      "y0": 110,
+      "x1": 308,
+      "y1": 116
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFB5A7",
+      "x0": 332,
+      "y0": 110,
+      "x1": 342,
+      "y1": 116
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "x0": 288,
+      "y0": 58,
+      "x1": 304,
+      "y1": 70
+    },
+    {
+      "type": "ellipse",
+      "fill": "#CAFFBF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 420,
+      "y0": 150,
+      "x1": 460,
+      "y1": 190
+    },
+    {
+      "type": "polygon",
+      "fill": "#1A1E30",
+      "points": [
+        [
+          435,
+          130
+        ],
+        [
+          445,
+          130
+        ],
+        [
+          445,
+          160
+        ],
+        [
+          455,
+          160
+        ],
+        [
+          440,
+          180
+        ],
+        [
+          425,
+          160
+        ],
+        [
+          435,
+          160
+        ]
+      ]
+    }
+  ]
+}

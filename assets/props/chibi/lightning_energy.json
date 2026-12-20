@@ -1,0 +1,76 @@
+{
+  "placement": "stage_prop",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "polygon",
+      "points": [
+        [
+          355,
+          38
+        ],
+        [
+          218,
+          198
+        ],
+        [
+          312,
+          198
+        ],
+        [
+          282,
+          322
+        ],
+        [
+          426,
+          152
+        ],
+        [
+          328,
+          152
+        ]
+      ],
+      "fill": "#FDE047",
+      "outline": "#1A1E30",
+      "width": 7
+    },
+    {
+      "type": "polygon",
+      "points": [
+        [
+          338,
+          72
+        ],
+        [
+          254,
+          178
+        ],
+        [
+          308,
+          178
+        ]
+      ],
+      "fill": "#FEF9C3"
+    },
+    {
+      "type": "ellipse",
+      "x0": 384,
+      "y0": 72,
+      "x1": 408,
+      "y1": 96,
+      "fill": "#38BDF8",
+      "outline": "#1A1E30",
+      "width": 4
+    },
+    {
+      "type": "ellipse",
+      "x0": 212,
+      "y0": 238,
+      "x1": 236,
+      "y1": 262,
+      "fill": "#FB7185",
+      "outline": "#1A1E30",
+      "width": 4
+    }
+  ]
+}

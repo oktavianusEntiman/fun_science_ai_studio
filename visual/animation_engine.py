@@ -1,14 +1,20 @@
 """1920x1080 30 FPS action-driven Chibi story compositor & anatomical/data visualizer."""
 
+import logging
 import math
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 from PIL import Image, ImageDraw
 
 from ai.storyboard_generator import CharacterProfile, StoryboardScene
 from visual.character_engine import CharacterEngine
 from visual.infographic_engine import InfographicEngine, load_ui_font
+from visual.prop_library_generator import (
+    CHIBI_PROPS_DIR,
+    composite_prop_layer,
+    resolve_or_generate_scene_prop,
+)
 
 
 def ease_out_back(t: float) -> float:
@@ -27,13 +33,91 @@ class AnimationEngine:
         height: int = 1080,
         characters_dir: Optional[Path] = None,
         flow_imports_dir: Optional[Path] = None,
+        props_dir: Optional[Path] = None,
+        gemini_client: Optional[object] = None,
+        auto_generate_props: bool = True,
+        logger: Optional[logging.Logger] = None,
     ) -> None:
         self.width = width
         self.height = height
         self.char_engine = CharacterEngine(characters_dir or Path("assets/characters"))
         self.info_engine = InfographicEngine()
         self.flow_imports_dir = flow_imports_dir or Path("assets/flow_imports")
+        self.props_dir = props_dir or CHIBI_PROPS_DIR
+        self.gemini_client = gemini_client
+        self.auto_generate_props = auto_generate_props
+        self.logger = logger or logging.getLogger("fun_science_ai_studio.visual")
         self._bg_cache: Dict[str, Image.Image] = {}
+        self._scene_prop_cache: Dict[str, Optional[Dict[str, object]]] = {}
+
+    def _get_scene_prop(self, scene: StoryboardScene) -> Optional[Dict[str, object]]:
+        """Resolve or AI-generate a chibi prop once per scene and cache it for all frames."""
+        cache_key = str(getattr(scene, "scene_id", ""))
+        if cache_key and cache_key in self._scene_prop_cache:
+            return self._scene_prop_cache[cache_key]
+
+        scene_dict = scene.model_dump() if hasattr(scene, "model_dump") else dict(scene.__dict__)
+        prop_info = resolve_or_generate_scene_prop(
+            scene_dict=scene_dict,
+            props_dir=self.props_dir,
+            gemini_client=self.gemini_client,
+            auto_generate=self.auto_generate_props,
+            logger=self.logger,
+            style="chibi",
+        )
+        if cache_key:
+            self._scene_prop_cache[cache_key] = prop_info
+        return prop_info
+
+    def _draw_chibi_prop(
+        self,
+        canvas: Image.Image,
+        prop_info: Optional[Dict[str, object]],
+        is_cartoon_story: bool,
+        t_seconds: float,
+        progress: float,
+    ) -> None:
+        """Composite a chibi prop with a gentle bob and soft sticker halo/shadow."""
+        if not prop_info:
+            return
+        role = str(prop_info.get("role", "stage_prop"))
+        bob_y = int(math.sin(t_seconds * 2.6) * 8)
+        eased = min(1.0, ease_out_back(min(1.0, progress * 3.0)))
+        opacity = min(0.98, 0.25 + 0.73 * eased)
+
+        if is_cartoon_story:
+            if role == "environment":
+                box: Tuple[int, int, int, int] = (900, 175 + bob_y, 1740, 745 + bob_y)
+            elif role == "handheld":
+                box = (605, 435 + bob_y, 925, 755 + bob_y)
+            else:
+                box = (980, 195 + bob_y, 1660, 715 + bob_y)
+        else:
+            if role == "handheld":
+                box = (415, 480 + bob_y, 685, 750 + bob_y)
+            else:
+                # Subtle floating chibi companion card in bottom-right corner without blocking panel text
+                box = (1545, 650 + bob_y, 1870, 930 + bob_y)
+
+        draw = ImageDraw.Draw(canvas, "RGBA")
+        x0, y0, x1, y1 = box
+        cx = (x0 + x1) // 2
+        cy = (y0 + y1) // 2
+        if is_cartoon_story:
+            # Ground shadow / soft glow under stage prop
+            rx = max(70, int((x1 - x0) * 0.34))
+            ry = 22
+            draw.ellipse([cx - rx, y1 - 36, cx + rx, y1 - 36 + ry * 2], fill=(10, 15, 28, 72))
+        elif role != "handheld":
+            # Soft rounded sticker backing for infographic mode
+            draw.rounded_rectangle(
+                [x0 - 12, y0 - 12, x1 + 12, y1 + 12],
+                radius=28,
+                fill=(15, 23, 42, 165),
+                outline=(250, 204, 21, 180),
+                width=3,
+            )
+        composite_prop_layer(canvas, prop_info, box, role, opacity=opacity)
 
     def _get_modern_studio_background(self, style: str, scene_number: int) -> Image.Image:
         key = f"{style}_{scene_number % 4}"
@@ -453,6 +537,10 @@ class AnimationEngine:
                 char_scale = 1.24
 
         flow_asset = self._find_optional_flow_asset(scene.scene_id)
+        prop_info = None
+        if flow_asset is None and not (is_final_scene or "outro" in scene.chapter_title.lower()):
+            prop_info = self._get_scene_prop(scene)
+
         if flow_asset is not None:
             try:
                 imported = Image.open(flow_asset).convert("RGBA").resize((1240, 720))
@@ -460,7 +548,10 @@ class AnimationEngine:
             except Exception:
                 pass
         elif is_cartoon_story:
-            self._draw_story_action_stage(canvas, scene, motif, progress, t_seconds)
+            if prop_info is not None and str(prop_info.get("role", "stage_prop")) in ("environment", "stage_prop"):
+                self._draw_chibi_prop(canvas, prop_info, is_cartoon_story=True, t_seconds=t_seconds, progress=progress)
+            else:
+                self._draw_story_action_stage(canvas, scene, motif, progress, t_seconds)
         else:
             panel_size = (1240, 740)
             slide_offset_x = int((1.0 - min(1.0, eased_in)) * 75)
@@ -485,6 +576,14 @@ class AnimationEngine:
                 pointing=not is_cartoon_story or motif == "brain_nerve",
                 action_pose=action_pose,
             )
+
+        # Render foreground chibi props (handheld in story mode, or floating badge/handheld in infographic mode)
+        if prop_info is not None:
+            prop_role = str(prop_info.get("role", "stage_prop"))
+            if is_cartoon_story and prop_role == "handheld":
+                self._draw_chibi_prop(canvas, prop_info, is_cartoon_story=True, t_seconds=t_seconds, progress=progress)
+            elif not is_cartoon_story:
+                self._draw_chibi_prop(canvas, prop_info, is_cartoon_story=False, t_seconds=t_seconds, progress=progress)
 
         if is_final_scene or "outro" in scene.chapter_title.lower():
             self._draw_outro_cta_overlay(canvas, progress, t_seconds)

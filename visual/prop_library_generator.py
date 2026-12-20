@@ -1,4 +1,4 @@
-﻿"""Extensible visual prop library generator for Fun Science AI Studio.
+"""Extensible visual prop library generator for Fun Science AI Studio.
 
 Supports:
 1. Built-in Pack Generator (Local, $0): Batch-renders common props to assets/props/.
@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw
 
 PROPS_DIR = Path("assets/props")
+CHIBI_PROPS_DIR = Path("assets/props/chibi")
 PROP_SIZE = (640, 360)
 
 _ENV_KEYWORDS = (
@@ -78,7 +79,10 @@ def render_vector_spec_to_png(spec: Dict[str, object], output_path: Path, size: 
             raw_pts = item.get("points") or []
             pts = [(int(p[0]), int(p[1])) for p in raw_pts if isinstance(p, (list, tuple)) and len(p) == 2]
             if len(pts) >= 3:
-                draw.polygon(pts, fill=fill, outline=outline)
+                try:
+                    draw.polygon(pts, fill=fill, outline=outline, width=width)
+                except TypeError:
+                    draw.polygon(pts, fill=fill, outline=outline)
         elif stype == "line":
             x0, y0, x1, y1 = int(item.get("x0", 0)), int(item.get("y0", 0)), int(item.get("x1", 50)), int(item.get("y1", 50))
             draw.line([(x0, y0), (x1, y1)], fill=fill, width=width)
@@ -153,6 +157,185 @@ def builtin_prop_specs() -> Dict[str, Dict[str, object]]:
     }
 
 
+def builtin_chibi_prop_specs() -> Dict[str, Dict[str, object]]:
+    """Built-in kawaii/chibi vector prop blueprints with thick dark outlines and soft glossy highlights."""
+    outline = "#1A1E30"
+    return {
+        "rocket": {
+            "placement": "stage_prop",
+            "style": "chibi",
+            "shapes": [
+                # Cute puffy flame
+                {"type": "ellipse", "x0": 280, "y0": 258, "x1": 360, "y1": 338, "fill": "#FB923C", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 298, "y0": 264, "x1": 342, "y1": 318, "fill": "#FDE047", "outline": "#F97316", "width": 3},
+                # Chunky side fins
+                {"type": "rounded_rect", "x0": 212, "y0": 195, "x1": 282, "y1": 268, "radius": 24, "fill": "#F43F5E", "outline": outline, "width": 6},
+                {"type": "rounded_rect", "x0": 358, "y0": 195, "x1": 428, "y1": 268, "radius": 24, "fill": "#F43F5E", "outline": outline, "width": 6},
+                # Squishy chibi body
+                {"type": "ellipse", "x0": 248, "y0": 48, "x1": 392, "y1": 274, "fill": "#F8FAFC", "outline": outline, "width": 6},
+                # Nose cap
+                {"type": "ellipse", "x0": 274, "y0": 48, "x1": 366, "y1": 122, "fill": "#F43F5E", "outline": outline, "width": 6},
+                # Specular highlight
+                {"type": "ellipse", "x0": 270, "y0": 120, "x1": 292, "y1": 182, "fill": "#FFFFFF"},
+                # Cute window
+                {"type": "ellipse", "x0": 282, "y0": 130, "x1": 358, "y1": 206, "fill": "#38BDF8", "outline": outline, "width": 6},
+                {"type": "ellipse", "x0": 298, "y0": 144, "x1": 320, "y1": 164, "fill": "#E0F2FE"},
+                # Cute rosy cheeks
+                {"type": "ellipse", "x0": 266, "y0": 210, "x1": 288, "y1": 224, "fill": "#FDA4AF"},
+                {"type": "ellipse", "x0": 352, "y0": 210, "x1": 374, "y1": 224, "fill": "#FDA4AF"},
+                # Smile
+                {"type": "rounded_rect", "x0": 308, "y0": 218, "x1": 332, "y1": 228, "radius": 5, "fill": outline},
+            ],
+        },
+        "brain": {
+            "placement": "stage_prop",
+            "style": "chibi",
+            "shapes": [
+                # Soft cloud lobes
+                {"type": "ellipse", "x0": 195, "y0": 95, "x1": 345, "y1": 255, "fill": "#F9A8D4", "outline": outline, "width": 6},
+                {"type": "ellipse", "x0": 295, "y0": 95, "x1": 445, "y1": 255, "fill": "#F472B6", "outline": outline, "width": 6},
+                {"type": "ellipse", "x0": 240, "y0": 68, "x1": 395, "y1": 210, "fill": "#F9A8D4", "outline": outline, "width": 6},
+                {"type": "ellipse", "x0": 212, "y0": 148, "x1": 332, "y1": 268, "fill": "#F472B6", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 308, "y0": 148, "x1": 428, "y1": 268, "fill": "#F472B6", "outline": outline, "width": 5},
+                # Inner soft fill to blend lobes cleanly
+                {"type": "ellipse", "x0": 228, "y0": 108, "x1": 412, "y1": 244, "fill": "#F9A8D4"},
+                # Cute fold lines
+                {"type": "line", "x0": 320, "y0": 92, "x1": 320, "y1": 242, "fill": "#DB2777", "width": 5},
+                {"type": "ellipse", "x0": 256, "y0": 102, "x1": 294, "y1": 120, "fill": "#FCE7F3"},
+                # Cute kawaii eyes
+                {"type": "ellipse", "x0": 266, "y0": 162, "x1": 290, "y1": 188, "fill": outline},
+                {"type": "ellipse", "x0": 350, "y0": 162, "x1": 374, "y1": 188, "fill": outline},
+                {"type": "ellipse", "x0": 272, "y0": 166, "x1": 281, "y1": 175, "fill": "#FFFFFF"},
+                {"type": "ellipse", "x0": 356, "y0": 166, "x1": 365, "y1": 175, "fill": "#FFFFFF"},
+                # Rosy cheeks
+                {"type": "ellipse", "x0": 248, "y0": 188, "x1": 272, "y1": 202, "fill": "#FB7185"},
+                {"type": "ellipse", "x0": 368, "y0": 188, "x1": 392, "y1": 202, "fill": "#FB7185"},
+                # Tiny sparkle
+                {"type": "ellipse", "x0": 420, "y0": 72, "x1": 444, "y1": 96, "fill": "#FDE047", "outline": outline, "width": 4},
+            ],
+        },
+        "earth_planet": {
+            "placement": "environment",
+            "style": "chibi",
+            "shapes": [
+                {"type": "ellipse", "x0": 205, "y0": 62, "x1": 435, "y1": 292, "fill": "#38BDF8", "outline": outline, "width": 7},
+                # Chunky cute continents
+                {"type": "ellipse", "x0": 236, "y0": 100, "x1": 318, "y1": 178, "fill": "#4ADE80", "outline": outline, "width": 4},
+                {"type": "ellipse", "x0": 334, "y0": 182, "x1": 414, "y1": 252, "fill": "#4ADE80", "outline": outline, "width": 4},
+                # Specular gloss
+                {"type": "ellipse", "x0": 252, "y0": 82, "x1": 318, "y1": 108, "fill": "#BAE6FD"},
+                # Cute eyes
+                {"type": "ellipse", "x0": 274, "y0": 162, "x1": 298, "y1": 188, "fill": outline},
+                {"type": "ellipse", "x0": 342, "y0": 162, "x1": 366, "y1": 188, "fill": outline},
+                {"type": "ellipse", "x0": 280, "y0": 166, "x1": 289, "y1": 175, "fill": "#FFFFFF"},
+                {"type": "ellipse", "x0": 348, "y0": 166, "x1": 357, "y1": 175, "fill": "#FFFFFF"},
+                # Blush cheeks
+                {"type": "ellipse", "x0": 252, "y0": 188, "x1": 278, "y1": 204, "fill": "#FDA4AF"},
+                {"type": "ellipse", "x0": 362, "y0": 188, "x1": 388, "y1": 204, "fill": "#FDA4AF"},
+                # Happy mouth
+                {"type": "ellipse", "x0": 308, "y0": 192, "x1": 332, "y1": 208, "fill": "#FB7185", "outline": outline, "width": 4},
+            ],
+        },
+        "dna_helix": {
+            "placement": "stage_prop",
+            "style": "chibi",
+            "shapes": [
+                {"type": "line", "x0": 236, "y0": 52, "x1": 404, "y1": 308, "fill": outline, "width": 20},
+                {"type": "line", "x0": 404, "y0": 52, "x1": 236, "y1": 308, "fill": outline, "width": 20},
+                {"type": "line", "x0": 236, "y0": 52, "x1": 404, "y1": 308, "fill": "#38BDF8", "width": 12},
+                {"type": "line", "x0": 404, "y0": 52, "x1": 236, "y1": 308, "fill": "#F472B6", "width": 12},
+                {"type": "rounded_rect", "x0": 256, "y0": 80, "x1": 384, "y1": 100, "radius": 10, "fill": "#FDE047", "outline": outline, "width": 4},
+                {"type": "rounded_rect", "x0": 280, "y0": 134, "x1": 360, "y1": 154, "radius": 10, "fill": "#4ADE80", "outline": outline, "width": 4},
+                {"type": "rounded_rect", "x0": 280, "y0": 208, "x1": 360, "y1": 228, "radius": 10, "fill": "#4ADE80", "outline": outline, "width": 4},
+                {"type": "rounded_rect", "x0": 256, "y0": 262, "x1": 384, "y1": 282, "radius": 10, "fill": "#FDE047", "outline": outline, "width": 4},
+                # Cute bobble ends
+                {"type": "ellipse", "x0": 220, "y0": 36, "x1": 252, "y1": 68, "fill": "#38BDF8", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 388, "y0": 36, "x1": 420, "y1": 68, "fill": "#F472B6", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 220, "y0": 292, "x1": 252, "y1": 324, "fill": "#F472B6", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 388, "y0": 292, "x1": 420, "y1": 324, "fill": "#38BDF8", "outline": outline, "width": 5},
+            ],
+        },
+        "lightning_energy": {
+            "placement": "stage_prop",
+            "style": "chibi",
+            "shapes": [
+                {"type": "polygon", "points": [[355, 38], [218, 198], [312, 198], [282, 322], [426, 152], [328, 152]], "fill": "#FDE047", "outline": outline, "width": 7},
+                {"type": "polygon", "points": [[338, 72], [254, 178], [308, 178]], "fill": "#FEF9C3"},
+                {"type": "ellipse", "x0": 384, "y0": 72, "x1": 408, "y1": 96, "fill": "#38BDF8", "outline": outline, "width": 4},
+                {"type": "ellipse", "x0": 212, "y0": 238, "x1": 236, "y1": 262, "fill": "#FB7185", "outline": outline, "width": 4},
+            ],
+        },
+        "hot_mug": {
+            "placement": "handheld",
+            "style": "chibi",
+            "shapes": [
+                # Cute steam puffs
+                {"type": "ellipse", "x0": 272, "y0": 56, "x1": 304, "y1": 96, "fill": "#E0F2FE", "outline": outline, "width": 4},
+                {"type": "ellipse", "x0": 316, "y0": 42, "x1": 352, "y1": 88, "fill": "#E0F2FE", "outline": outline, "width": 4},
+                # Handle
+                {"type": "ellipse", "x0": 358, "y0": 152, "x1": 438, "y1": 244, "fill": "#FDA4AF", "outline": outline, "width": 6},
+                {"type": "ellipse", "x0": 376, "y0": 172, "x1": 414, "y1": 224, "fill": "#FFFFFF", "outline": outline, "width": 4},
+                # Chunky mug body
+                {"type": "rounded_rect", "x0": 224, "y0": 122, "x1": 392, "y1": 292, "radius": 42, "fill": "#FB7185", "outline": outline, "width": 6},
+                # Top coffee rim
+                {"type": "ellipse", "x0": 234, "y0": 106, "x1": 382, "y1": 150, "fill": "#92400E", "outline": outline, "width": 6},
+                # Gloss
+                {"type": "ellipse", "x0": 244, "y0": 168, "x1": 262, "y1": 222, "fill": "#FECDD3"},
+                # Cute eyes & cheeks
+                {"type": "ellipse", "x0": 272, "y0": 196, "x1": 292, "y1": 218, "fill": outline},
+                {"type": "ellipse", "x0": 326, "y0": 196, "x1": 346, "y1": 218, "fill": outline},
+                {"type": "ellipse", "x0": 258, "y0": 220, "x1": 278, "y1": 232, "fill": "#FCA5A5"},
+                {"type": "ellipse", "x0": 340, "y0": 220, "x1": 360, "y1": 232, "fill": "#FCA5A5"},
+            ],
+        },
+        "magnifying_lens": {
+            "placement": "handheld",
+            "style": "chibi",
+            "shapes": [
+                {"type": "line", "x0": 356, "y0": 214, "x1": 442, "y1": 300, "fill": outline, "width": 32},
+                {"type": "line", "x0": 356, "y0": 214, "x1": 442, "y1": 300, "fill": "#F59E0B", "width": 20},
+                {"type": "ellipse", "x0": 206, "y0": 64, "x1": 376, "y1": 234, "fill": "#F43F5E", "outline": outline, "width": 7},
+                {"type": "ellipse", "x0": 228, "y0": 86, "x1": 354, "y1": 212, "fill": "#BAE6FD", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 248, "y0": 106, "x1": 292, "y1": 144, "fill": "#FFFFFF"},
+            ],
+        },
+        "volcano": {
+            "placement": "environment",
+            "style": "chibi",
+            "shapes": [
+                {"type": "ellipse", "x0": 246, "y0": 26, "x1": 392, "y1": 104, "fill": "#CBD5E1", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 296, "y0": 18, "x1": 424, "y1": 88, "fill": "#E2E8F0", "outline": outline, "width": 5},
+                {"type": "polygon", "points": [[130, 318], [262, 114], [378, 114], [510, 318]], "fill": "#64748B", "outline": outline, "width": 7},
+                {"type": "rounded_rect", "x0": 258, "y0": 104, "x1": 382, "y1": 152, "radius": 22, "fill": "#FB923C", "outline": outline, "width": 6},
+                {"type": "ellipse", "x0": 288, "y0": 140, "x1": 324, "y1": 196, "fill": "#F97316", "outline": outline, "width": 4},
+                {"type": "ellipse", "x0": 322, "y0": 144, "x1": 354, "y1": 214, "fill": "#EF4444", "outline": outline, "width": 4},
+                # Cute volcano face
+                {"type": "ellipse", "x0": 272, "y0": 222, "x1": 294, "y1": 246, "fill": outline},
+                {"type": "ellipse", "x0": 346, "y0": 222, "x1": 368, "y1": 246, "fill": outline},
+                {"type": "ellipse", "x0": 252, "y0": 248, "x1": 276, "y1": 262, "fill": "#FDA4AF"},
+                {"type": "ellipse", "x0": 364, "y0": 248, "x1": 388, "y1": 262, "fill": "#FDA4AF"},
+            ],
+        },
+        "bridge": {
+            "placement": "environment",
+            "style": "chibi",
+            "shapes": [
+                {"type": "rounded_rect", "x0": 28, "y0": 252, "x1": 612, "y1": 332, "radius": 28, "fill": "#38BDF8", "outline": outline, "width": 6},
+                {"type": "rounded_rect", "x0": 28, "y0": 196, "x1": 612, "y1": 228, "radius": 14, "fill": "#F59E0B", "outline": outline, "width": 6},
+                {"type": "rounded_rect", "x0": 162, "y0": 62, "x1": 200, "y1": 268, "radius": 16, "fill": "#F8FAFC", "outline": outline, "width": 6},
+                {"type": "rounded_rect", "x0": 440, "y0": 62, "x1": 478, "y1": 268, "radius": 16, "fill": "#F8FAFC", "outline": outline, "width": 6},
+                {"type": "line", "x0": 181, "y0": 78, "x1": 64, "y1": 198, "fill": "#F43F5E", "width": 6},
+                {"type": "line", "x0": 181, "y0": 78, "x1": 298, "y1": 198, "fill": "#F43F5E", "width": 6},
+                {"type": "line", "x0": 459, "y0": 78, "x1": 342, "y1": 198, "fill": "#F43F5E", "width": 6},
+                {"type": "line", "x0": 459, "y0": 78, "x1": 576, "y1": 198, "fill": "#F43F5E", "width": 6},
+                # Cute tower caps
+                {"type": "ellipse", "x0": 156, "y0": 48, "x1": 206, "y1": 80, "fill": "#F43F5E", "outline": outline, "width": 5},
+                {"type": "ellipse", "x0": 434, "y0": 48, "x1": 484, "y1": 80, "fill": "#F43F5E", "outline": outline, "width": 5},
+            ],
+        },
+    }
+
+
 def generate_builtin_prop_pack(props_dir: Path = PROPS_DIR) -> List[Path]:
     props_dir.mkdir(parents=True, exist_ok=True)
     generated: List[Path] = []
@@ -165,10 +348,24 @@ def generate_builtin_prop_pack(props_dir: Path = PROPS_DIR) -> List[Path]:
     return generated
 
 
+def generate_builtin_chibi_prop_pack(props_dir: Path = CHIBI_PROPS_DIR) -> List[Path]:
+    props_dir.mkdir(parents=True, exist_ok=True)
+    generated: List[Path] = []
+    for name, spec in builtin_chibi_prop_specs().items():
+        json_path = props_dir / f"{name}.json"
+        png_path = props_dir / f"{name}.png"
+        json_path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
+        render_vector_spec_to_png(spec, png_path)
+        generated.append(png_path)
+    return generated
+
+
 def generate_ai_prop(
     object_name: str,
     gemini_client: object,
     props_dir: Path = PROPS_DIR,
+    context_text: str = "",
+    style: str = "flat",
 ) -> Path:
     slug = _slugify(object_name)
     json_path = props_dir / f"{slug}.json"
@@ -176,11 +373,34 @@ def generate_ai_prop(
     if png_path.exists():
         return png_path
 
+    context_block = ""
+    if context_text and context_text.strip():
+        context_block = (
+            f"\nSCRIPT / NARRATION CONTEXT (match the visual mood, details, and meaning to this context):\n"
+            f"{context_text.strip()[:900]}\n"
+        )
+
+    is_chibi = (style or "").strip().lower() == "chibi"
+    if is_chibi:
+        style_directive = (
+            f"Create a CUTE KAWAII CHIBI-STYLE 2D vector illustration blueprint for the object: '{object_name}'. "
+            "Visual style rules: chunky, squishy, rounded proportions; thick dark cartoon outlines "
+            "(outline '#1A1E30', width 5 to 7); bright playful pastel-vibrant colors; glossy white highlight ellipses; "
+            "and optionally adorable minimal kawaii eyes/rosy blush cheeks if natural for the object. "
+            "It must visually match a cute 2D chibi mascot character! "
+        )
+    else:
+        style_directive = (
+            f"Create a rich, clean 2D flat-vector illustration blueprint for the object: '{object_name}'. "
+        )
+
     prompt = (
-        f"Create a clean 2D flat-vector illustration blueprint for the object: '{object_name}'. "
-        "Canvas size is 640x360 pixels. "
-        "Return ONLY valid JSON with keys 'placement' (one of: 'handheld', 'stage_prop', 'environment') "
-        "and 'shapes' (5 to 18 geometric primitives). "
+        f"{style_directive}"
+        f"{context_block}"
+        "Canvas size is 640x360 pixels. Center the main subject nicely with balanced proportions. "
+        "Return ONLY valid JSON with keys 'placement' (one of: 'handheld', 'stage_prop', 'environment'), "
+        f"'style' ('{'chibi' if is_chibi else 'flat'}'), "
+        "and 'shapes' (10 to 26 layered geometric primitives for shading, highlights, and crisp details). "
         "Each shape must be an object with: "
         "'type' ('rect', 'rounded_rect', 'ellipse', 'polygon', or 'line'), "
         "'fill' (#RRGGBB), optional 'outline' (#RRGGBB), optional 'width' (int), "
@@ -193,9 +413,8 @@ def generate_ai_prop(
         except TypeError:
             response_text = str(gemini_client.generate_text(prompt))
     elif hasattr(gemini_client, "generate_json"):
-        import json as _json
         res = gemini_client.generate_json(prompt)
-        response_text = res if isinstance(res, str) else _json.dumps(res)
+        response_text = res if isinstance(res, str) else json.dumps(res)
     elif hasattr(gemini_client, "generate_content"):
         response_text = str(gemini_client.generate_content(prompt))
     elif hasattr(gemini_client, "generate"):
@@ -208,6 +427,8 @@ def generate_ai_prop(
     if not match:
         raise ValueError(f"AI did not return valid JSON for prop '{object_name}'.")
     spec = json.loads(match.group(0))
+    if is_chibi and not spec.get("style"):
+        spec["style"] = "chibi"
 
     props_dir.mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(spec, indent=2), encoding="utf-8")
@@ -219,6 +440,7 @@ def auto_generate_props_from_script(
     gemini_client: object,
     props_dir: Path = PROPS_DIR,
     max_props: int = 5,
+    style: str = "flat",
 ) -> List[Path]:
     extract_prompt = (
         f"Read this science video script and list up to {max_props} concrete physical objects "
@@ -227,7 +449,13 @@ def auto_generate_props_from_script(
         f"SCRIPT:\n{script_text[:4000]}"
     )
     if hasattr(gemini_client, "generate_text"):
-        raw = str(gemini_client.generate_text(extract_prompt))
+        try:
+            raw = str(gemini_client.generate_text(extract_prompt, stage="Extracting Props"))
+        except TypeError:
+            raw = str(gemini_client.generate_text(extract_prompt))
+    elif hasattr(gemini_client, "generate_json"):
+        res = gemini_client.generate_json(extract_prompt)
+        raw = res if isinstance(res, str) else json.dumps(res)
     elif hasattr(gemini_client, "generate"):
         raw = str(gemini_client.generate(extract_prompt))
     else:
@@ -246,7 +474,15 @@ def auto_generate_props_from_script(
         if not name:
             continue
         try:
-            created.append(generate_ai_prop(name, gemini_client, props_dir=props_dir))
+            created.append(
+                generate_ai_prop(
+                    name,
+                    gemini_client,
+                    props_dir=props_dir,
+                    context_text=script_text[:1200],
+                    style=style,
+                )
+            )
         except Exception:
             continue
     return created
@@ -263,11 +499,28 @@ def find_matching_prop_png(scene_dict: Dict[str, object], props_dir: Path = PROP
             str(scene_dict.get("visual_description", "")),
         ]
     ).lower()
+    if not blob.strip():
+        return None
+
+    best_match: Optional[Path] = None
+    best_score = 0
     for png in sorted(props_dir.glob("*.png")):
-        tokens = [t for t in png.stem.lower().split("_") if len(t) >= 3]
-        if tokens and any(t in blob for t in tokens):
-            return png
-    return None
+        stem = png.stem.lower()
+        tokens = [t for t in stem.split("_") if len(t) >= 3]
+        if not tokens:
+            continue
+        # Require whole-word matches to avoid false positives (e.g. "usa" in "because")
+        matched_tokens = [t for t in tokens if re.search(rf"\b{re.escape(t)}\b", blob)]
+        if not matched_tokens:
+            continue
+        # Require all tokens for multi-word props, or exact single-word match
+        if len(tokens) > 1 and len(matched_tokens) < len(tokens):
+            continue
+        score = sum(len(t) for t in matched_tokens) + (10 if len(matched_tokens) == len(tokens) and len(tokens) > 1 else 0)
+        if score > best_score:
+            best_score = score
+            best_match = png
+    return best_match
 
 
 def infer_prop_placement(name: str, spec: Optional[Dict[str, object]] = None) -> str:
@@ -283,13 +536,7 @@ def infer_prop_placement(name: str, spec: Optional[Dict[str, object]] = None) ->
     return "stage_prop"
 
 
-def resolve_scene_prop(
-    scene_dict: Dict[str, object],
-    props_dir: Path = PROPS_DIR,
-) -> Optional[Dict[str, object]]:
-    png_path = find_matching_prop_png(scene_dict, props_dir=props_dir)
-    if png_path is None:
-        return None
+def _build_prop_info(png_path: Path) -> Dict[str, object]:
     spec: Optional[Dict[str, object]] = None
     json_path = png_path.with_suffix(".json")
     if json_path.exists():
@@ -303,6 +550,114 @@ def resolve_scene_prop(
         "role": infer_prop_placement(png_path.stem, spec),
         "scale": 1.0,
     }
+
+
+def _is_bumper_or_outro_scene(scene_dict: Dict[str, object]) -> bool:
+    template = str(scene_dict.get("infographic_template", "")).lower()
+    scene_id = str(scene_dict.get("scene_id", "")).lower()
+    title = str(scene_dict.get("chapter_title") or scene_dict.get("title") or "").lower()
+    if template == "channel_opening_bumper":
+        return True
+    if any(k in scene_id for k in ("bumper", "outro", "cta")):
+        return True
+    if any(k in title for k in ("channel bumper", "fizzle theory", "outro")):
+        return True
+    return False
+
+
+def _call_client_text(gemini_client: object, prompt: str, stage: str = "Identifying Scene Prop") -> str:
+    if hasattr(gemini_client, "generate_text"):
+        try:
+            return str(gemini_client.generate_text(prompt, stage=stage))
+        except TypeError:
+            return str(gemini_client.generate_text(prompt))
+    if hasattr(gemini_client, "generate_json"):
+        res = gemini_client.generate_json(prompt)
+        return res if isinstance(res, str) else json.dumps(res)
+    if hasattr(gemini_client, "generate_content"):
+        return str(gemini_client.generate_content(prompt))
+    if hasattr(gemini_client, "generate"):
+        return str(gemini_client.generate(prompt))
+    raise RuntimeError("Gemini client does not expose a supported text generation method.")
+
+
+def resolve_scene_prop(
+    scene_dict: Dict[str, object],
+    props_dir: Path = PROPS_DIR,
+) -> Optional[Dict[str, object]]:
+    png_path = find_matching_prop_png(scene_dict, props_dir=props_dir)
+    if png_path is None:
+        return None
+    return _build_prop_info(png_path)
+
+
+def resolve_or_generate_scene_prop(
+    scene_dict: Dict[str, object],
+    props_dir: Path = PROPS_DIR,
+    gemini_client: Optional[object] = None,
+    auto_generate: bool = True,
+    logger: Optional[object] = None,
+    style: str = "flat",
+) -> Optional[Dict[str, object]]:
+    """Find a matching cached prop, or generate a context-aware prop with AI if missing."""
+    if _is_bumper_or_outro_scene(scene_dict):
+        return None
+
+    existing = resolve_scene_prop(scene_dict, props_dir=props_dir)
+    if existing is not None:
+        return existing
+
+    if not auto_generate or gemini_client is None:
+        return None
+
+    title = str(scene_dict.get("chapter_title") or scene_dict.get("title") or "").strip()
+    narration = str(scene_dict.get("narration_segment") or "").strip()
+    visual_desc = str(scene_dict.get("visual_description") or "").strip()
+    context_text = "\n".join(
+        part for part in (f"Title: {title}" if title else "", f"Narration: {narration}" if narration else "", f"Visual: {visual_desc}" if visual_desc else "") if part
+    )
+    if not context_text.strip():
+        return None
+
+    try:
+        pick_prompt = (
+            "From this science explainer scene, identify the SINGLE best concrete physical object "
+            "or visual diagram prop that illustrates what the narrator is talking about.\n"
+            'Return ONLY valid JSON: {"object_name": "short 1-3 word English name", '
+            '"placement": "stage_prop" | "environment" | "handheld"}.\n\n'
+            f"{context_text[:1200]}"
+        )
+        raw = _call_client_text(gemini_client, pick_prompt, stage="Selecting Contextual Prop")
+        match = re.search(r"\{.*\}", raw, flags=re.S)
+        if not match:
+            return None
+        picked = json.loads(match.group(0))
+        object_name = str(picked.get("object_name", "")).strip()
+        if not object_name:
+            return None
+
+        slug = _slugify(object_name)
+        cached_png = props_dir / f"{slug}.png"
+        if cached_png.exists():
+            return _build_prop_info(cached_png)
+
+        if logger and hasattr(logger, "info"):
+            style_label = "gaya chibi" if (style or "").strip().lower() == "chibi" else "vector"
+            logger.info("[Props] Prop '%s' belum ada di %s. Generate otomatis dengan AI (%s) sesuai konteks script...", object_name, props_dir, style_label)
+
+        generated_png = generate_ai_prop(
+            object_name=object_name,
+            gemini_client=gemini_client,
+            props_dir=props_dir,
+            context_text=context_text,
+            style=style,
+        )
+        if generated_png.exists():
+            return _build_prop_info(generated_png)
+    except Exception as exc:
+        if logger and hasattr(logger, "warning"):
+            logger.warning("[Props] Gagal generate prop AI otomatis (%s); menggunakan ilustrasi prosedural.", exc)
+    return None
 
 
 def composite_prop_layer(

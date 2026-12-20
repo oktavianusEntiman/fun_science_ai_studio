@@ -1,0 +1,126 @@
+{
+  "placement": "stage_prop",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "rounded_rect",
+      "fill": "#D8B4FE",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 260,
+      "y0": 130,
+      "x1": 380,
+      "y1": 250
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#F3E8FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 280,
+      "y0": 160,
+      "x1": 360,
+      "y1": 230
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#C084FC",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 285,
+      "y0": 80,
+      "x1": 355,
+      "y1": 150
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#E9D5FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 305,
+      "y0": 95,
+      "x1": 335,
+      "y1": 140
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 300,
+      "y0": 185,
+      "x1": 310,
+      "y1": 200
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 330,
+      "y0": 185,
+      "x1": 340,
+      "y1": 200
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FDA4AF",
+      "x0": 290,
+      "y0": 198,
+      "x1": 305,
+      "y1": 208
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FDA4AF",
+      "x0": 335,
+      "y0": 198,
+      "x1": 350,
+      "y1": 208
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "x0": 270,
+      "y0": 140,
+      "x1": 295,
+      "y1": 165
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "x0": 295,
+      "y0": 90,
+      "x1": 315,
+      "y1": 110
+    },
+    {
+      "type": "polygon",
+      "fill": "#38BDF8",
+      "outline": "#1A1E30",
+      "width": 5,
+      "points": [
+        [
+          320,
+          205
+        ],
+        [
+          315,
+          220
+        ],
+        [
+          325,
+          220
+        ],
+        [
+          320,
+          235
+        ],
+        [
+          330,
+          218
+        ],
+        [
+          322,
+          218
+        ]
+      ]
+    }
+  ]
+}
