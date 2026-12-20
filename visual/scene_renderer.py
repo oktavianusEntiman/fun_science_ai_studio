@@ -16,6 +16,7 @@ from visual.character_engine import CharacterEngine
 from visual.kokbisa_motion_engine import KokBisaMotionEngine
 from visual.engine_registry import AnimationEngineManager
 from visual.hybrid_2_5d_engine import Hybrid25DDynamicEngine
+from visual.modern_explainer_engine import ModernExplainerEngine
 
 
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -57,9 +58,19 @@ class SceneRenderer:
         self.engine_mode = resolved.engine_id
         self.kokbisa_engine: Optional[KokBisaMotionEngine] = None
         self.hybrid_2_5d_engine: Optional[Hybrid25DDynamicEngine] = None
+        self.modern_explainer_engine: Optional[ModernExplainerEngine] = None
         self.anim_engine: Optional[Any] = None
 
-        if self.engine_mode == "hybrid_2_5d_dynamic":
+        if self.engine_mode == "modern_explainer_studio":
+            assets_root = characters_dir.parent if characters_dir else Path("assets")
+            self.modern_explainer_engine = ModernExplainerEngine(
+                assets_dir=assets_root,
+                width=width,
+                height=height,
+                fps=fps,
+            )
+            self.logger.info("[Visual] Engine aktif: ModernExplainerEngine (2D Flat Vector & Stylized 3D)")
+        elif self.engine_mode == "hybrid_2_5d_dynamic":
             assets_root = characters_dir.parent if characters_dir else Path("assets")
             self.hybrid_2_5d_engine = Hybrid25DDynamicEngine(
                 assets_dir=assets_root,
@@ -290,11 +301,20 @@ class SceneRenderer:
                         t_sec = f_idx / float(self.fps)
                         frame = self._render_bumper_frame(
                             title="FIZZLE THEORY",
-                            subtitle="SCIENCE EXPLAINED SIMPLY",
+                            subtitle="CURIOSITY, WITH A TWIST!",
                             t_sec=t_sec,
                             duration=duration,
                         )
                         proc.stdin.write(frame.tobytes())
+                elif self.modern_explainer_engine is not None:
+                    scene_dict = scene.model_dump() if hasattr(scene, 'model_dump') else dict(scene.__dict__)
+                    for rgb_frame in self.modern_explainer_engine.iter_scene_frames(
+                        scene_dict=scene_dict,
+                        duration_seconds=duration,
+                        scene_wav_path=scene_wav_path,
+                        cancel_check=cancel_check,
+                    ):
+                        proc.stdin.write(rgb_frame.tobytes())
                 elif self.hybrid_2_5d_engine is not None:
                     scene_dict = scene.model_dump() if hasattr(scene, 'model_dump') else dict(scene.__dict__)
                     for rgb_frame in self.hybrid_2_5d_engine.iter_scene_frames(

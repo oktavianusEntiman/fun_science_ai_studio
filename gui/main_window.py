@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
-    QFileDialog,
+    QFileDialog, QInputDialog,
     QComboBox,
     QFormLayout,
     QGroupBox,
@@ -631,28 +631,14 @@ class MainWindow(QMainWindow):
 
         self.anim_engine_combo = QComboBox()
         self.anim_engine_combo.addItem(
-            "Kok Bisa? 2D Puppet & Prop Studio (Aset Konsisten + Lip-Sync + Fisika Gerak)",
-            "kokbisa_studio",
+            "Procedural Chibi Studio (Default)",
+            "procedural_chibi",
         )
         self.anim_engine_combo.addItem(
-            "Procedural Chibi Studio (Offline, Cepat, 0 Kuota)", "procedural_chibi"
+            "Modern Explainer Studio (2D Flat Vector & Stylized 3D)",
+            "modern_explainer_studio",
         )
-        self.anim_engine_combo.addItem(
-            "AI Scene Illustrator + Flow Imports (Gaya Kok Bisa?, Video/Gambar Unik)",
-            "ai_scene_illustrator",
-        )
-        self.anim_engine_combo.addItem(
-            "Hybrid 2.5D Dynamic Engine (Parallax, Kamera Dinamis, 16:9 & 9:16)",
-            "hybrid_2_5d_dynamic",
-        )
-        self.anim_engine_combo.addItem(
-            "Classic Procedural Chibi (Legacy Default)",
-            "classic",
-        )
-        self.anim_engine_combo.addItem(
-            "Auto (Pilih Engine Lokal Gratis Terbaik)",
-            "auto",
-        )
+
 
         self.free_mode_cb = QCheckBox(
             "Enforce Strict Free-Tier Only Mode (Blocks paid-only models & paid tools)"
@@ -676,6 +662,21 @@ class MainWindow(QMainWindow):
         form.addRow("Animation Engine Mode:", self.anim_engine_combo)
         form.addRow("Cost Protection:", self.free_mode_cb)
         form.addRow("", btn_row)
+
+        prop_btn_row = QHBoxLayout()
+        self.gen_builtin_props_btn = QPushButton("Generate All Built-In Props (Local, \)")
+        self.gen_builtin_props_btn.clicked.connect(self._on_generate_builtin_props)
+        self.gen_ai_prop_btn = QPushButton("Generate Custom Object with AI (Cache)")
+        self.gen_ai_prop_btn.clicked.connect(self._on_generate_ai_prop)
+        prop_btn_row.addWidget(self.gen_builtin_props_btn)
+        prop_btn_row.addWidget(self.gen_ai_prop_btn)
+        prop_btn_row.addStretch()
+        form.addRow("Asset Prop Library:", prop_btn_row)
+        self.auto_gen_props_cb = QCheckBox(
+            "Auto-Generate Missing Props from Script (AI, skips cached assets)"
+        )
+        self.auto_gen_props_cb.setChecked(False)
+        form.addRow("", self.auto_gen_props_cb)
         layout.addWidget(api_group)
 
         info_box = QGroupBox("Zero-Cost & Google AI Plus Notes")
@@ -819,6 +820,8 @@ class MainWindow(QMainWindow):
     @Slot()
     def _on_generate_clicked(self) -> None:
         topic = self.topic_input.text().strip()
+        if not self._confirm_existing_project_assets(topic):
+            return
         if not topic:
             QMessageBox.warning(self, "Topic Required", "Please enter a science explainer topic first.")
             return
@@ -1034,3 +1037,148 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_flow_watch_timer"):
             self._flow_watch_timer.stop()
         event.accept()
+
+    def _on_generate_builtin_props(self) -> None:
+        try:
+            from visual.prop_library_generator import generate_builtin_prop_pack
+            files = generate_builtin_prop_pack()
+            QMessageBox.information(
+                self,
+                "Prop Library Updated",
+                f"Berhasil membuat {len(files)} aset objek lokal (\) di assets/props/.",
+            )
+            self.logger.info(f"[Props] Generated {len(files)} built-in props in assets/props/")
+        except Exception as exc:
+            QMessageBox.critical(self, "Prop Library Error", str(exc))
+
+    def _on_generate_ai_prop(self) -> None:
+        obj_name, ok = QInputDialog.getText(
+            self,
+            "Generate Custom Object with AI",
+            "Nama objek (contoh: suspension bridge, submarine, black hole):",
+        )
+        if not ok or not obj_name.strip():
+            return
+        from PySide6.QtCore import QThread, Signal
+        target_name = obj_name.strip()
+        self.gen_ai_prop_btn.setEnabled(False)
+        self.gen_ai_prop_btn.setText("Generating... (Check Log)")
+
+        class _AiPropWorker(QThread):
+            done = Signal(str)
+            fail = Signal(str)
+
+            def __init__(self, settings, client_ref, name):
+                super().__init__()
+                self._settings = settings
+                self._client = client_ref
+                self._name = name
+
+            def run(self):
+                try:
+                    from visual.prop_library_generator import generate_ai_prop
+                    c = self._client
+                    if c is None:
+                        from ai.gemini_client import GeminiClient
+                        c = GeminiClient(self._settings)
+                    out_p = generate_ai_prop(self._name, c)
+                    self.done.emit(str(out_p))
+                except Exception as e:
+                    self.fail.emit(str(e))
+
+        def _on_done(out_path: str):
+            self.gen_ai_prop_btn.setEnabled(True)
+            self.gen_ai_prop_btn.setText("Generate Custom Object with AI (Cache)")
+            self.logger.info(f"[Props] AI generated prop cached: {out_path}")
+            QMessageBox.information(
+                self,
+                "AI Prop Generated",
+                f"Objek '{target_name}' berhasil dibuat & di-cache di:\n{out_path}",
+            )
+
+        def _on_fail(err: str):
+            self.gen_ai_prop_btn.setEnabled(True)
+            self.gen_ai_prop_btn.setText("Generate Custom Object with AI (Cache)")
+            QMessageBox.critical(self, "AI Prop Error", err)
+
+        self._ai_prop_worker = _AiPropWorker(self.settings, getattr(self, "gemini_client", None), target_name)
+        self._ai_prop_worker.done.connect(_on_done)
+        self._ai_prop_worker.fail.connect(_on_fail)
+        self._ai_prop_worker.start()
+
+    def _confirm_existing_project_assets(self, topic: str) -> bool:
+        """Detect existing project artifacts (script/audio/scenes) and ask user what to reuse."""
+        slug = re.sub(r"[^a-z0-9]+", "_", topic.strip().lower()).strip("_")
+        if not slug:
+            return True
+        proj_dir = Path("projects") / slug
+        if not proj_dir.exists():
+            return True
+
+        has_script = any((proj_dir / name).exists() for name in ("storyboard.json", "script.json", "script.txt"))
+        has_audio = (proj_dir / "audio").exists() and any((proj_dir / "audio").iterdir())
+        has_scenes = (proj_dir / "scenes").exists() and any((proj_dir / "scenes").iterdir())
+        has_ckpt = (proj_dir / "checkpoint.json").exists()
+
+        if not (has_script or has_audio or has_scenes or has_ckpt):
+            return True
+
+        found = []
+        if has_script:
+            found.append("Script / Storyboard")
+        if has_audio:
+            found.append("Audio (TTS)")
+        if has_scenes or has_ckpt:
+            found.append("Scene / Checkpoint Visual")
+
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Bahan Proyek Sebelumnya Terdeteksi")
+        msg.setIcon(QMessageBox.Icon.Question)
+        msg.setText(
+            f"Ditemukan bahan sebelumnya untuk topik:\n'{topic}'\n\n"
+            f"Bahan yang ada: {', '.join(found)}\n\n"
+            "Pilih tindakan yang diinginkan:"
+        )
+
+        btn_reuse_all = msg.addButton("Pakai Semua (Resume)", QMessageBox.ButtonRole.AcceptRole)
+        btn_rerender = msg.addButton("Pakai Script & Audio (Render Ulang Visual)", QMessageBox.ButtonRole.ActionRole)
+        btn_fresh = msg.addButton("Mulai dari Nol (Hapus Semua)", QMessageBox.ButtonRole.DestructiveRole)
+        btn_cancel = msg.addButton("Batal", QMessageBox.ButtonRole.RejectRole)
+        msg.exec()
+
+        clicked = msg.clickedButton()
+        if clicked == btn_cancel:
+            return False
+        if clicked == btn_rerender:
+            import shutil, json
+            shutil.rmtree(proj_dir / "scenes", ignore_errors=True)
+            out_dir = Path("output") / slug
+            for sb in (out_dir.glob("*storyboard*") if out_dir.exists() else []):
+                dst = proj_dir / sb.name
+                if not dst.exists():
+                    proj_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(sb, dst)
+            ckpt = proj_dir / "checkpoint.json"
+            if ckpt.exists():
+                try:
+                    data = json.loads(ckpt.read_text(encoding="utf-8"))
+                    if isinstance(data.get("completed_stages"), list):
+                        data["completed_stages"] = [
+                            s for s in data["completed_stages"]
+                            if not any(w in str(s).lower() for w in ("visual", "scene", "render", "mux", "stitch", "short"))
+                        ]
+                    if isinstance(data.get("artifacts"), dict):
+                        for k in list(data["artifacts"].keys()):
+                            if any(w in k.lower() for w in ("scene", "visual", "render", "video", "short")):
+                                data["artifacts"].pop(k, None)
+                    ckpt.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+            self.logger.info(f"[GUI] Re-render visual dipilih: scenes & checkpoint lama dihapus untuk '{slug}'.")
+        elif clicked == btn_fresh:
+            import shutil
+            shutil.rmtree(proj_dir, ignore_errors=True)
+            self.logger.info(f"[GUI] Mulai dari nol dipilih: seluruh bahan '{slug}' dihapus.")
+        else:
+            self.logger.info(f"[GUI] Resume dipilih: menggunakan seluruh bahan lama untuk '{slug}'.")
+        return True

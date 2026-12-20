@@ -1,0 +1,102 @@
+{
+  "placement": "stage_prop",
+  "shapes": [
+    {
+      "type": "polygon",
+      "points": [
+        [
+          320,
+          35
+        ],
+        [
+          270,
+          120
+        ],
+        [
+          370,
+          120
+        ]
+      ],
+      "fill": "#EF4444",
+      "outline": "#0F172A"
+    },
+    {
+      "type": "rounded_rect",
+      "x0": 270,
+      "y0": 110,
+      "x1": 370,
+      "y1": 270,
+      "radius": 24,
+      "fill": "#F8FAFC",
+      "outline": "#0F172A",
+      "width": 4
+    },
+    {
+      "type": "ellipse",
+      "x0": 295,
+      "y0": 145,
+      "x1": 345,
+      "y1": 195,
+      "fill": "#38BDF8",
+      "outline": "#0F172A",
+      "width": 4
+    },
+    {
+      "type": "polygon",
+      "points": [
+        [
+          270,
+          210
+        ],
+        [
+          220,
+          285
+        ],
+        [
+          270,
+          270
+        ]
+      ],
+      "fill": "#EF4444",
+      "outline": "#0F172A"
+    },
+    {
+      "type": "polygon",
+      "points": [
+        [
+          370,
+          210
+        ],
+        [
+          420,
+          285
+        ],
+        [
+          370,
+          270
+        ]
+      ],
+      "fill": "#EF4444",
+      "outline": "#0F172A"
+    },
+    {
+      "type": "polygon",
+      "points": [
+        [
+          290,
+          272
+        ],
+        [
+          320,
+          340
+        ],
+        [
+          350,
+          272
+        ]
+      ],
+      "fill": "#FACC15",
+      "outline": "#EA580C"
+    }
+  ]
+}

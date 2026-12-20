@@ -97,9 +97,9 @@ WrapStyle: 1
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: HookBanner,Arial,52,&H0015CCFA,&H000000FF,&H001A120B,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,8,70,70,210,1
+Style: HookBanner,Arial,46,&H0015CCFA,&H000000FF,&H001A120B,&HAA000000,-1,0,0,0,100,100,0,0,3,10,0,8,60,60,110,1
 Style: CenterCaption,Arial,62,&H00FFFFFF,&H000000FF,&H0018120B,&H96000000,-1,0,0,0,100,100,0,0,1,5,3,2,80,80,520,1
-Style: CtaBanner,Arial,58,&H0015CCFA,&H000000FF,&H0018120B,&HC8000000,-1,0,0,0,100,100,0,0,1,5,3,5,80,80,0,1
+Style: CtaBanner,Arial,48,&H0015CCFA,&H000000FF,&H0018120B,&HE0000000,-1,0,0,0,100,100,0,0,3,14,0,2,60,60,180,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -172,6 +172,69 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         matches = sorted(audio_dir.glob(f"{scene_id}*.*"))
         return matches[0] if matches else None
 
+
+    def _render_vertical_scene_clip(
+        self,
+        sc: Any,
+        duration_sec: float,
+        out_mp4: Path,
+        ffmpeg_exe: str,
+        fps: int = 24,
+    ) -> bool:
+        """Render a single promo scene natively in 1080x1920 (9:16) using ModernExplainerEngine."""
+        try:
+            import subprocess as _sp
+            from visual.modern_explainer_engine import ModernExplainerEngine
+            from visual.prop_library_generator import resolve_scene_prop
+
+            engine = ModernExplainerEngine(width=1080, height=1920)
+            total_frames = max(1, int(round(duration_sec * fps)))
+            title = getattr(sc, "visual_title", "") or getattr(sc, "scene_id", "")
+            points = list(getattr(sc, "key_points", None) or getattr(sc, "bullet_points", None) or [])
+            data_badges = list(getattr(sc, "data_badges", None) or [])
+            prop_type = str(getattr(sc, "infographic_template", "") or "")
+            prop_info = None
+            try:
+                prop_info = resolve_scene_prop(title, prop_type)
+            except Exception:
+                pass
+
+            cmd = [
+                ffmpeg_exe, "-y",
+                "-f", "rawvideo", "-vcodec", "rawvideo",
+                "-s", "1080x1920", "-pix_fmt", "rgb24", "-r", str(fps),
+                "-i", "-",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+                "-pix_fmt", "yuv420p", "-an",
+                str(out_mp4),
+            ]
+            proc = _sp.Popen(cmd, stdin=_sp.PIPE, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+            assert proc.stdin is not None
+            for i in range(total_frames):
+                t_sec = i / float(fps)
+                prog = i / float(max(1, total_frames - 1))
+                mouth = 0.25 + 0.55 * abs(((t_sec * 6.0) % 2.0) - 1.0)
+                frame = engine.render(
+                    title=title,
+                    points=points,
+                    data_badges=data_badges,
+                    prop_type=prop_type,
+                    char_name="",
+                    primary=(56, 189, 248),
+                    accent=(250, 204, 21),
+                    t_sec=t_sec,
+                    progress=prog,
+                    mouth_open=mouth,
+                    prop_info=prop_info,
+                )
+                proc.stdin.write(frame.convert("RGB").tobytes())
+            proc.stdin.close()
+            proc.wait()
+            return proc.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 1000
+        except Exception as exc:
+            self.logger.warning("[Shorts] Native 9:16 render fallback (%s): %s", getattr(sc, "scene_id", ""), exc)
+            return False
+
     def build_promo_short(
         self,
         storyboard: StoryboardPackage,
@@ -228,29 +291,38 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ratio = min(1.0, spoken_in_clip / max(0.1, base_speech))
 
             trimmed_clip = work_dir / f"trim_{sc.scene_id}.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe,
-                    "-y",
-                    "-i",
-                    str(clip_lookup[sc.scene_id]),
-                    "-t",
-                    f"{take_dur:.3f}",
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    "veryfast",
-                    "-crf",
-                    "20",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-an",
-                    str(trimmed_clip),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+            native_ok = self._render_vertical_scene_clip(
+                sc=sc,
+                duration_sec=take_dur,
+                out_mp4=trimmed_clip,
+                ffmpeg_exe=ffmpeg_exe,
             )
+            if not native_ok:
+                subprocess.run(
+                    [
+                        ffmpeg_exe,
+                        "-y",
+                        "-i",
+                        str(clip_lookup[sc.scene_id]),
+                        "-t",
+                        f"{take_dur:.3f}",
+                        "-vf",
+                        "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#0f172a",
+                        "-c:v",
+                        "libx264",
+                        "-preset",
+                        "veryfast",
+                        "-crf",
+                        "20",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-an",
+                        str(trimmed_clip),
+                    ],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
 
             trimmed_wav = work_dir / f"trim_{sc.scene_id}.wav"
             if src_audio is not None:
@@ -364,10 +436,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         escaped_ass = ass_path.resolve().as_posix().replace(":", "\\:")
 
         vf_chain = (
-            f"[0:v]tpad=stop_mode=clone:stop_duration={cta_hold:.2f},split=2[bg][fg];"
-            "[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=28:4,eq=brightness=-0.18[bg_blur];"
-            "[fg]scale=1080:-2[fg_scaled];"
-            f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2-70,ass='{escaped_ass}'[vout]"
+            f"[0:v]tpad=stop_mode=clone:stop_duration={cta_hold:.2f},"
+            f"scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#0f172a,"
+            f"ass='{escaped_ass}'[vout]"
         )
 
         bed_wav = project_dir / "audio_mix" / "ncs_background_bed.wav"

@@ -226,7 +226,18 @@ class FullProductionWorker(QRunnable):
             self.signals.progress.emit(4, total_stages, PRODUCTION_STAGES[4])
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
-            storyboard = StoryboardGenerator(self.client, self.cache).run(script)
+            from ai.storyboard_generator import StoryboardPackage
+            _sb_candidates = [
+                project_path / "storyboard.json",
+                output_path / "storyboard.json",
+            ]
+            _sb_file = next((f for f in _sb_candidates if f.exists() and f.stat().st_size > 100), None)
+            if _sb_file is not None:
+                storyboard = StoryboardPackage.model_validate_json(_sb_file.read_text(encoding="utf-8"))
+                self.client.logger.info(f"[Cache] Loaded existing storyboard.json from {_sb_file} (0 AI tokens used!)")
+            else:
+                storyboard = StoryboardGenerator(self.client, self.cache).run(script)
+                (project_path / "storyboard.json").write_text(storyboard.model_dump_json(indent=2), encoding="utf-8")
             self.signals.stage_preview.emit(
                 "storyboard_preview", storyboard.model_dump_json(indent=2)
             )

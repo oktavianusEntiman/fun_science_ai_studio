@@ -94,7 +94,10 @@ def _extract_audio_envelope(wav_path: Optional[Path], fps: int, duration_seconds
             end = start + samples_per_video_frame
             chunk = data[start:end]
             rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
-            envelope.append(min(1.0, rms * 4.5))
+            raw_open = min(0.65, rms * 2.4)
+            prev = envelope[-1] if envelope else 0.0
+            smooth = prev * 0.72 + raw_open * 0.28
+            envelope.append(smooth)
         return envelope
     except Exception:
         return [0.0] * total_frames
@@ -209,7 +212,7 @@ class Hybrid25DDynamicEngine:
         char_name: str,
     ) -> None:
         """Layer 3: grounded shadow + 2.5D mascot with breathing, blinking, and lip-sync."""
-        bob = math.sin(t_sec * 2.6) * 8.0 * scale
+        bob = math.sin(t_sec * 1.4) * 3.5 * scale
         head_r = int(86 * scale)
         body_w = int(124 * scale)
         body_h = int(150 * scale)
@@ -259,7 +262,7 @@ class Hybrid25DDynamicEngine:
         # Lip-sync mouth
         mouth_y = head_cy + int(28 * scale)
         mw = int(28 * scale)
-        mh = int((6 + mouth_open * 24) * scale)
+        mh = int((4 + min(0.65, mouth_open) * 14) * scale)
         draw.ellipse([cx - mw // 2, mouth_y - mh // 2, cx + mw // 2, mouth_y + mh // 2], fill=(239, 68, 68))
 
         # Subtle character badge

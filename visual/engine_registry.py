@@ -145,6 +145,21 @@ class AnimationEngineManager:
 
         self.register_engine(
             EngineSpec(
+                engine_id="modern_explainer_studio",
+                display_name="Modern Explainer Studio (2D Flat Vector & Stylized 3D)",
+                description="Clean 2D flat-vector/cutout and low-poly stylized 3D explainer engine.",
+                module_path="visual.modern_explainer_engine",
+                class_name="ModernExplainerEngine",
+                supported_aspect_ratios=("16:9", "9:16"),
+                features=("flat_vector_2d", "stylized_3d", "smooth_lip_sync", "shorts_9_16_native"),
+                is_legacy=False,
+                requires_external_api=False,
+                cost_tier="free_local",
+            )
+        )
+
+        self.register_engine(
+            EngineSpec(
                 engine_id="hybrid_2_5d_dynamic",
                 display_name="Hybrid 2.5D Dynamic Engine",
                 description=(

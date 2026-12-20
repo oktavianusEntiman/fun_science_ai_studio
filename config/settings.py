@@ -70,7 +70,7 @@ def load_settings() -> AppSettings:
         thinking_level = "LOW"
 
     anim_mode = _clean_env_val(os.getenv("ANIMATION_ENGINE_MODE"), "procedural_chibi").lower()
-    if anim_mode not in ("kokbisa_studio", "procedural_chibi", "ai_scene_illustrator", "classic", "hybrid_2_5d_dynamic", "auto"):
+    if anim_mode not in ("procedural_chibi", "modern_explainer_studio"):
         anim_mode = "procedural_chibi"
 
     raw_free_mode = _clean_env_val(os.getenv("FREE_ONLY_MODE"), "true").lower()
@@ -131,4 +131,5 @@ def save_env_settings(
         )
 
     return load_settings()
+
 

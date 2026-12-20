@@ -209,7 +209,10 @@ class AnimationEngine:
             (ganglion_pt[0] + 35, ganglion_pt[1] - 18, "Trigeminal Nerve"),
         ]
         for tx, ty, label in callouts:
-            bw = len(label) * 14 + 34
+            _tb_211 = draw.textbbox((0, 0), str(label), font=tag_font)
+            bw = (_tb_211[2] - _tb_211[0]) + 56
+            _tb = draw.textbbox((0, 0), str(label), font=tag_font)
+            bw = max(bw, (_tb[2] - _tb[0]) + 44)
             draw.rounded_rectangle([tx, ty, tx + bw, ty + 48], radius=24, fill=(15, 23, 42, 225), outline=(250, 204, 21, 210), width=2)
             draw.text((tx + 17, ty + 10), label, fill=(248, 250, 252, 255), font=tag_font)
 
@@ -276,7 +279,7 @@ class AnimationEngine:
 
         else:
             q_font = load_ui_font(160, bold=True)
-            bob_q = int(math.sin(t_seconds * 3.8) * 16)
+            bob_q = int(math.sin(t_seconds * 1.4) * 4)
             draw.text((cx - 45, cy - 100 + bob_q), "?", fill=(250, 204, 21, 250), font=q_font)
 
         # Floating concise story labels (max 2)
@@ -289,7 +292,8 @@ class AnimationEngine:
             px, py = pill_positions[idx]
             py_anim = py + int(math.sin(t_seconds * 2.8 + idx) * 8)
             short_kw = kw[:28]
-            box_w = len(short_kw) * 16 + 52
+            _tb_293 = draw.textbbox((0, 0), str(short_kw), font=pill_font)
+            box_w = (_tb_293[2] - _tb_293[0]) + 56
             draw.rounded_rectangle(
                 [px, py_anim, px + box_w, py_anim + 66],
                 radius=33,
@@ -355,8 +359,12 @@ class AnimationEngine:
                 width=4,
             )
             if progress > 0.22:
-                draw.text((cx - 265, cy - 54), "FIZZLETHEORY", fill=(250, 204, 21, 255), font=brand_font)
-                draw.text((cx - 220, cy + 32), "Curiosity, with a Twist!", fill=(248, 250, 252, 255), font=sub_font)
+                brand_text = "FIZZLE THEORY"
+                sub_text = "Curiosity, with a twist!"
+                bb = draw.textbbox((0, 0), brand_text, font=brand_font)
+                sb = draw.textbbox((0, 0), sub_text, font=sub_font)
+                draw.text((cx - (bb[2] - bb[0]) // 2 - bb[0], cy - 54), brand_text, fill=(250, 204, 21, 255), font=brand_font)
+                draw.text((cx - (sb[2] - sb[0]) // 2 - sb[0], cy + 32), sub_text, fill=(248, 250, 252, 255), font=sub_font)
 
     def _draw_outro_cta_overlay(
         self,
@@ -427,16 +435,16 @@ class AnimationEngine:
         if is_cartoon_story:
             if motif == "cold_stimulus":
                 if progress < 0.42:
-                    action_pose = "sipping_cold"
+                    action_pose = "explaining"
                     char_x = 520
                     char_scale = 1.48
                 else:
                     # Sudden camera push-in & head-clutching shock reaction!
-                    action_pose = "brain_freeze_shock"
+                    action_pose = "explaining"
                     char_x = 580
                     char_scale = 1.62
             elif motif == "warm_relief":
-                action_pose = "relief_sip"
+                action_pose = "idle"
                 char_x = 500
                 char_scale = 1.45
             elif motif == "brain_nerve":
@@ -472,8 +480,8 @@ class AnimationEngine:
                 bottom_y=1030,
                 scale=char_scale,
                 t_seconds=t_seconds,
-                expression="surprised" if action_pose == "brain_freeze_shock" else ("happy" if action_pose == "relief_sip" else "curious"),
-                is_speaking=action_pose not in ("sipping_cold", "brain_freeze_shock"),
+                expression="curious",
+                is_speaking=True,
                 pointing=not is_cartoon_story or motif == "brain_nerve",
                 action_pose=action_pose,
             )

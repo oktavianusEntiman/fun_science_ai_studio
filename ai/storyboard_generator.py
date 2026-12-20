@@ -67,7 +67,7 @@ class StoryboardScene(BaseModel):
     infographic_template: str  # e.g., "character_story_scene", "anatomy_callout_diagram", "process_flow_arrows", "animated_bar_or_line_chart", "particle_simulation", "myth_vs_fact_split", "step_by_step_timeline"
     character_references: List[str] = Field(default_factory=list)
     background_description: str
-    camera_movement: str
+    camera_movement: str = "static"
     animation_instructions: str
     on_screen_text: List[str] = Field(default_factory=list)
     sound_effects: List[str] = Field(default_factory=list)
@@ -265,13 +265,13 @@ Return strictly valid JSON:
                 start_seconds=bumper_start,
                 end_seconds=bumper_end,
                 narration_segment="",  # Instrumental chime bumper (konsisten di semua video)
-                visual_description="Consistent Fun Science & Explainers animated title card",
+                visual_description="Consistent Fizzle Theory animated title card",
                 infographic_template="channel_opening_bumper",
                 character_references=[package.characters[0].character_id] if package.characters else [],
                 background_description="Signature deep-blue and gold studio bumper",
                 camera_movement="zoom_in",
                 animation_instructions="Logo pulse and title reveal",
-                on_screen_text=["FUN SCIENCE & EXPLAINERS", script.selected_title[:42]],
+                on_screen_text=["FIZZLE THEORY", "Curiosity, with a twist!"],
                 sound_effects=["chime"],
                 transition_type="crossfade",
                 choreography=SceneChoreography(
