@@ -71,3 +71,7 @@ desktop.ini
 # Generated character configs & local visual library assets
 assets/characters/char_*.json
 assets/library/
+
+# Generated output folders
+output/
+output*/

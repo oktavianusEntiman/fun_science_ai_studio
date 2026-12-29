@@ -133,15 +133,26 @@ class FullProductionWorker(QRunnable):
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
             upstream_research_ctx = ""
             if self.handoff_brief:
-                parts = []
+                from ai.research_engine import ResearchDossier
+                notes = []
                 if self.handoff_brief.scientific_verification_notes:
-                    parts.append("Verification Notes: " + json.dumps(self.handoff_brief.scientific_verification_notes, ensure_ascii=False))
+                    notes.append(json.dumps(self.handoff_brief.scientific_verification_notes, ensure_ascii=False))
                 if self.handoff_brief.data_limitations:
-                    parts.append("Data Limitations: " + "; ".join(self.handoff_brief.data_limitations))
-                upstream_research_ctx = "\n".join(parts)
-            dossier = ResearchEngine(self.client, self.cache).run(
-                self.topic, upstream_context=upstream_research_ctx
-            )
+                    notes.extend([str(x) for x in self.handoff_brief.data_limitations])
+                dossier = ResearchDossier(
+                    topic=self.topic,
+                    core_scientific_question=getattr(self.handoff_brief, "core_question", None) or self.topic,
+                    discipline=getattr(self.handoff_brief, "category", None) or "General Science",
+                    verified_key_facts=notes,
+                    established_consensus=notes,
+                )
+                self.client.logger.info(
+                    "[AI] Melewati Stage Researching Topic: menggunakan dossier dari JSON FizzleTheory (0 API call)."
+                )
+            else:
+                dossier = ResearchEngine(self.client, self.cache).run(
+                    self.topic, upstream_context=upstream_research_ctx
+                )
             mark_stage_done(1)
 
             # 3. Generating Titles

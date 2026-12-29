@@ -205,6 +205,7 @@ class AnimationEngineManager:
                 is_legacy=False,
                 requires_external_api=False,
                 cost_tier="free_local",
+                aliases=("kokbisa_flat_vector_free",),
             )
         )
 
@@ -326,3 +327,25 @@ class AnimationEngineManager:
             )
 
         return self.validate_engine_config(normalized, aspect_ratio=aspect_ratio)
+
+# ============================================================
+# Added Mode: KokBisa Flat Vector Motion (Free Procedural)
+# 100% Free & Open Source (Pillow / SVG + FFmpeg)
+# ============================================================
+KOKBISA_FLAT_VECTOR_ID = "kokbisa_flat_vector_free"
+KOKBISA_FLAT_VECTOR_LABEL = "KokBisa Flat Vector Motion (Free Procedural)"
+
+def get_kokbisa_flat_vector_spec():
+    return {
+        "id": KOKBISA_FLAT_VECTOR_ID,
+        "label": KOKBISA_FLAT_VECTOR_LABEL,
+        "module": "visual.flat_vector.motion_director",
+        "paid_api_required": False,
+        "features": [
+            "varied_scene_types",
+            "multi_layer_compositing",
+            "easing_curves",
+            "camera_drift",
+            "transitions_slide_wipe_cross_zoom",
+        ],
+    }

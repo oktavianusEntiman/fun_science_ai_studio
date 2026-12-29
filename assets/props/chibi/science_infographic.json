@@ -1,0 +1,122 @@
+{
+  "placement": "stage_prop",
+  "style": "chibi",
+  "shapes": [
+    {
+      "type": "rounded_rect",
+      "fill": "#FFE5EC",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 170,
+      "y0": 40,
+      "x1": 470,
+      "y1": 320
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FFFFFF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 190,
+      "y0": 60,
+      "x1": 450,
+      "y1": 220
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FF6B6B",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 210,
+      "y0": 80,
+      "x1": 290,
+      "y1": 160
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "x0": 225,
+      "y0": 95,
+      "x1": 250,
+      "y1": 120
+    },
+    {
+      "type": "ellipse",
+      "fill": "#4D96FF",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 350,
+      "y0": 80,
+      "x1": 430,
+      "y1": 160
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "x0": 365,
+      "y0": 95,
+      "x1": 390,
+      "y1": 120
+    },
+    {
+      "type": "rounded_rect",
+      "fill": "#FFD93D",
+      "outline": "#1A1E30",
+      "width": 5,
+      "x0": 190,
+      "y0": 240,
+      "x1": 450,
+      "y1": 300
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 235,
+      "y0": 265,
+      "x1": 245,
+      "y1": 275
+    },
+    {
+      "type": "ellipse",
+      "fill": "#1A1E30",
+      "x0": 395,
+      "y0": 265,
+      "x1": 405,
+      "y1": 275
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FF8fab",
+      "x0": 220,
+      "y0": 275,
+      "x1": 235,
+      "y1": 285
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FF8fab",
+      "x0": 405,
+      "y0": 275,
+      "x1": 420,
+      "y1": 285
+    },
+    {
+      "type": "ellipse",
+      "fill": "#FFFFFF",
+      "x0": 185,
+      "y0": 50,
+      "x1": 215,
+      "y1": 70
+    },
+    {
+      "type": "line",
+      "fill": "#1A1E30",
+      "outline": "#1A1E30",
+      "width": 6,
+      "x0": 300,
+      "y0": 260,
+      "x1": 340,
+      "y1": 260
+    }
+  ]
+}

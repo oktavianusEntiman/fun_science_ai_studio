@@ -61,9 +61,14 @@ class SceneRenderer:
         self.kokbisa_engine: Optional[KokBisaMotionEngine] = None
         self.hybrid_2_5d_engine: Optional[Hybrid25DDynamicEngine] = None
         self.modern_explainer_engine: Optional[ModernExplainerEngine] = None
+        self.flat_vector_engine: Optional[Any] = None
         self.anim_engine: Optional[Any] = None
 
-        if self.engine_mode == "modern_explainer_studio":
+        if self.engine_mode == "flat_vector":
+            from visual.flat_vector.engine import FlatVectorMotionEngine
+            self.flat_vector_engine = FlatVectorMotionEngine(fps=fps)
+            self.logger.info("[Visual] Engine aktif: FlatVectorMotionEngine (KokBisa Free Procedural)")
+        elif self.engine_mode == "modern_explainer_studio":
             assets_root = characters_dir.parent if characters_dir else Path("assets")
             self.modern_explainer_engine = ModernExplainerEngine(
                 assets_dir=assets_root,
@@ -322,6 +327,30 @@ class SceneRenderer:
                             duration=duration,
                         )
                         proc.stdin.write(frame.tobytes())
+                elif self.flat_vector_engine is not None:
+                    from visual.flat_vector.scene_composer import SceneSpec
+                    from visual.flat_vector.motion_director import apply_camera_drift
+                    scene_dict = scene.model_dump() if hasattr(scene, "model_dump") else dict(scene.__dict__)
+                    title_text = str(scene_dict.get("title") or scene_dict.get("on_screen_text") or "").strip()
+                    narration_text = str(scene_dict.get("narration_segment") or scene_dict.get("narration") or "").strip()
+                    fv_title = title_text or " ".join(narration_text.split()[:6]).upper()
+                    fv_title = title_text or " ".join(narration_text.split()[:6]).upper()
+                    fv_spec = SceneSpec(
+                        width=self.width,
+                        height=self.height,
+                        title_text=fv_title,
+                        character_pose="explain",
+                        character_expression="happy",
+                        character_talking=True,
+                    )
+                    total_frames = max(1, int(round(duration * self.fps)))
+                    for i in range(total_frames):
+                        if cancel_check:
+                            cancel_check()
+                        t_norm = i / max(1, total_frames - 1)
+                        frame_img = self.flat_vector_engine.composer.compose_frame(fv_spec, t=i / self.fps)
+                        frame_img = apply_camera_drift(frame_img.convert("RGB"), t_norm, zoom_amount=0.05)
+                        proc.stdin.write(frame_img.tobytes())
                 elif self.modern_explainer_engine is not None:
                     scene_dict = scene.model_dump() if hasattr(scene, 'model_dump') else dict(scene.__dict__)
                     for rgb_frame in self.modern_explainer_engine.iter_scene_frames(
