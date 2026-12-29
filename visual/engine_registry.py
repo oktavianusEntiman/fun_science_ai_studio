@@ -1,4 +1,4 @@
-"""Centralized registry and resolver for animation engines in Fun Science AI Studio.
+﻿"""Centralized registry and resolver for animation engines in Fun Science AI Studio.
 
 Supports backward-compatible engine selection (classic / procedural_chibi,
 kokbisa_studio, ai_scene_illustrator) alongside the new hybrid_2_5d_dynamic
@@ -175,6 +175,31 @@ class AnimationEngineManager:
                     "ground_shadows",
                     "character_object_interaction",
                     "dynamic_infographics",
+                    "shorts_9_16_native",
+                ),
+                is_legacy=False,
+                requires_external_api=False,
+                cost_tier="free_local",
+            )
+        )
+
+        self.register_engine(
+            EngineSpec(
+                engine_id="flat_vector",
+                display_name="Flat Vector Motion Engine",
+                description=(
+                    "Lineless flat vector 2D character rigging, kinetic typography, "
+                    "animated infographics, particles, and deterministic FFmpeg streaming."
+                ),
+                module_path="visual.flat_vector.engine",
+                class_name="FlatVectorMotionEngine",
+                supported_aspect_ratios=("16:9", "9:16"),
+                features=(
+                    "svg_character_rigging",
+                    "lineless_flat_vector",
+                    "kinetic_typography",
+                    "animated_infographics",
+                    "particles_overlay",
                     "shorts_9_16_native",
                 ),
                 is_legacy=False,

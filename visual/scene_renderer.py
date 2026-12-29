@@ -1,3 +1,4 @@
+from visual.ffmpeg_hwaccel import get_h264_video_args
 """Renders individual storyboard scenes to H.264 MP4 clips via FFmpeg stdin piping, Flow MP4, or Flow PNG."""
 
 import logging
@@ -200,8 +201,7 @@ class SceneRenderer:
         cmd = [
             "ffmpeg", "-y", "-f", "rawvideo", "-vcodec", "rawvideo",
             "-s", f"{self.width}x{self.height}", "-pix_fmt", "rgb24",
-            "-r", str(self.fps), "-i", "-", "-an", "-c:v", "libx264",
-            "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(temp_mp4),
+            "-r", str(self.fps), "-i", "-", "-an", *get_h264_video_args(crf=20, preset="veryfast"), str(temp_mp4),
         ]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=creationflags)
         assert proc.stdin is not None
@@ -247,7 +247,7 @@ class SceneRenderer:
             flow_cmd = [
                 "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(flow_video), "-t", f"{duration:.3f}",
                 "-vf", f"scale={self.width}:{self.height}:force_original_aspect_ratio=increase,crop={self.width}:{self.height},fps={self.fps},format=yuv420p",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(temp_mp4),
+                *get_h264_video_args(crf=20, preset="veryfast"), "-an", str(temp_mp4),
             ]
             subprocess.run(flow_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=creationflags)
             temp_mp4.replace(output_mp4)
@@ -302,8 +302,7 @@ class SceneRenderer:
         cmd = [
             "ffmpeg", "-y", "-f", "rawvideo", "-vcodec", "rawvideo",
             "-s", f"{self.width}x{self.height}", "-pix_fmt", "rgb24",
-            "-r", str(self.fps), "-i", "-", "-an", "-c:v", "libx264",
-            "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(temp_mp4),
+            "-r", str(self.fps), "-i", "-", "-an", *get_h264_video_args(crf=20, preset="veryfast"), str(temp_mp4),
         ]
         stderr_log = output_mp4.with_suffix(".ffmpeg.log")
         with open(stderr_log, "w", encoding="utf-8") as err_fh:

@@ -1,4 +1,4 @@
-"""Main desktop window for Fun Science & Explainers AI Studio."""
+﻿"""Main desktop window for Fun Science & Explainers AI Studio."""
 
 import json
 import os
@@ -261,11 +261,11 @@ class MainWindow(QMainWindow):
         self.workflow_mode_combo = QComboBox()
         self.workflow_mode_combo.setMinimumHeight(30)
         self.workflow_mode_combo.addItem(
-            "⚡ Auto-Render Lengkap (Langsung Jadi — Default Chibi / Aset Flow yang Ada)",
+            "âš¡ Auto-Render Lengkap (Langsung Jadi â€” Default Chibi / Aset Flow yang Ada)",
             "auto_full",
         )
         self.workflow_mode_combo.addItem(
-            "⏸️ Auto-Pause Setelah Storyboard & Audio (Siapkan Video/Gambar Google Flow Dulu)",
+            "â¸ï¸ Auto-Pause Setelah Storyboard & Audio (Siapkan Video/Gambar Google Flow Dulu)",
             "pause_for_flow",
         )
         mode_row.addWidget(self.workflow_mode_combo, stretch=1)
@@ -552,14 +552,14 @@ class MainWindow(QMainWindow):
                 for ext in (".png", ".jpg", ".jpeg")
             )
             if has_vid:
-                status = "🎬 Video MP4 Siap"
+                status = "ðŸŽ¬ Video MP4 Siap"
             elif has_img:
-                status = "🖼️ Gambar PNG Siap"
+                status = "ðŸ–¼ï¸ Gambar PNG Siap"
             else:
-                status = "⬜ Belum Ada (Auto)"
+                status = "â¬œ Belum Ada (Auto)"
 
             self.flow_table.setItem(row, 0, QTableWidgetItem(naming_id))
-            self.flow_table.setItem(row, 1, QTableWidgetItem(f"{title} — {vis_desc[:75]}"))
+            self.flow_table.setItem(row, 1, QTableWidgetItem(f"{title} â€” {vis_desc[:75]}"))
             self.flow_table.setItem(row, 2, QTableWidgetItem(status))
 
             if self.flow_table.cellWidget(row, 3) is None:
@@ -659,6 +659,10 @@ class MainWindow(QMainWindow):
         form.addRow("Gemini API Key:", self.api_key_input)
         form.addRow("", self.show_key_cb)
         form.addRow("Selected Gemini Model:", self.model_combo)
+        self.anim_engine_combo.addItem(
+            "Flat Vector Motion Engine (SVG Rig, Local)",
+            "flat_vector",
+        )
         form.addRow("Animation Engine Mode:", self.anim_engine_combo)
         form.addRow("Cost Protection:", self.free_mode_cb)
         form.addRow("", btn_row)
@@ -682,10 +686,10 @@ class MainWindow(QMainWindow):
         info_box = QGroupBox("Zero-Cost & Google AI Plus Notes")
         info_layout = QVBoxLayout(info_box)
         notes = QLabel(
-            "• Gemini API keys come from Google AI Studio (aistudio.google.com) and use its Free Tier.\n"
-            "• A consumer Google AI Plus subscription does not automatically grant Gemini Developer API billing credits.\n"
-            "• All visual animation, local TTS narration, subtitle timing, and FFmpeg MP4 rendering run 100% locally at $0 cost.\n"
-            "• Use the 'AI Plus / Flow Bridge' tab to copy prompts with 1 click and drop Flow MP4/PNG files into assets/flow_imports/<project>/."
+            "â€¢ Gemini API keys come from Google AI Studio (aistudio.google.com) and use its Free Tier.\n"
+            "â€¢ A consumer Google AI Plus subscription does not automatically grant Gemini Developer API billing credits.\n"
+            "â€¢ All visual animation, local TTS narration, subtitle timing, and FFmpeg MP4 rendering run 100% locally at $0 cost.\n"
+            "â€¢ Use the 'AI Plus / Flow Bridge' tab to copy prompts with 1 click and drop Flow MP4/PNG files into assets/flow_imports/<project>/."
         )
         notes.setWordWrap(True)
         info_layout.addWidget(notes)
