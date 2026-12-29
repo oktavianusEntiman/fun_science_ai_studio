@@ -29,7 +29,6 @@ from editor.video_builder import VideoBuilder
 from quality.qc_engine import QualityControlEngine
 from thumbnail.thumbnail_generator import ThumbnailGenerator
 from visual.scene_renderer import SceneRenderer
-from integrations.handoff_loader import StudioProductionBrief, load_studio_handoff
 
 class WorkerSignals(QObject):
     """Qt signals emitted by background pipeline tasks."""
@@ -79,12 +78,12 @@ class FullProductionWorker(QRunnable):
             load_studio_handoff(handoff_path) if handoff_path else None
         )
         if self.handoff_brief and not self.topic.strip():
-            self.topic = self.handoff_brief.selected_title
-        self.handoff_brief: StudioProductionBrief | None = (
-            load_studio_handoff(handoff_path) if handoff_path else None
+            self.topic = self.handoff_brief.topic_name or self.handoff_brief.selected_title
+        self.content_brief: StudioProductionBrief = (
+            self.handoff_brief
+            if self.handoff_brief is not None
+            else __import__("integrations.handoff_loader", fromlist=["create_manual_content_brief"]).create_manual_content_brief(self.topic)
         )
-        if self.handoff_brief and not self.topic.strip():
-            self.topic = self.handoff_brief.selected_title
         self.signals = WorkerSignals()
         self._pause_event = threading.Event()
         self._pause_event.set()
@@ -132,7 +131,17 @@ class FullProductionWorker(QRunnable):
             self.signals.progress.emit(1, total_stages, PRODUCTION_STAGES[1])
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
-            dossier = ResearchEngine(self.client, self.cache).run(self.topic)
+            upstream_research_ctx = ""
+            if self.handoff_brief:
+                parts = []
+                if self.handoff_brief.scientific_verification_notes:
+                    parts.append("Verification Notes: " + json.dumps(self.handoff_brief.scientific_verification_notes, ensure_ascii=False))
+                if self.handoff_brief.data_limitations:
+                    parts.append("Data Limitations: " + "; ".join(self.handoff_brief.data_limitations))
+                upstream_research_ctx = "\n".join(parts)
+            dossier = ResearchEngine(self.client, self.cache).run(
+                self.topic, upstream_context=upstream_research_ctx
+            )
             mark_stage_done(1)
 
             # 3. Generating Titles
@@ -174,9 +183,9 @@ class FullProductionWorker(QRunnable):
             else:
                 title_pkg = TitleGenerator(self.client, self.cache).run(self.topic, dossier)
 
-            # Jika pengguna sudah memilih judul lain di titles.json, hormati pilihan tersebut
+            # Hormati titles.json lama hanya pada mode manual (jangan timpa handoff Intelligence baru)
             existing_titles_file = output_path / "titles.json"
-            if existing_titles_file.exists():
+            if not self.handoff_brief and existing_titles_file.exists():
                 try:
                     saved_t = json.loads(existing_titles_file.read_text(encoding="utf-8"))
                     if saved_t.get("selected_title"):
@@ -201,17 +210,13 @@ class FullProductionWorker(QRunnable):
             if not self._check_control_flags():
                 raise InterruptedError("Produksi dibatalkan oleh pengguna.")
 
-            script_topic_input = (
-                f"{self.topic}\n\n{self.handoff_brief.to_script_prompt_context()}"
-                if self.handoff_brief
-                else self.topic
-            )
             script = ScriptGenerator(self.client, self.cache).run(
-                topic=script_topic_input,
+                topic=self.topic,
                 selected_title=title_pkg.selected_title,
                 dossier=dossier,
                 target_wpm=self.settings.target_wpm,
                 min_duration_seconds=self.settings.min_duration_seconds,
+                brief_context=self.handoff_brief.to_script_prompt_context() if self.handoff_brief else "",
             )
             est_mins = script.estimated_duration_seconds / 60.0
             script_header = (
@@ -424,6 +429,16 @@ class FullProductionWorker(QRunnable):
                 license_manifest=license_manifest,
                 qc_report=qc_report,
             )
+            try:
+                prov = self.content_brief.to_provenance_dict(
+                    studio_model=getattr(self.client, "default_model", "")
+                )
+                prov["production_status"] = "completed" if (qc_report.passed and not missing_files) else "qc_failed"
+                (output_path / "provenance.json").write_text(
+                    json.dumps(prov, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+            except Exception:
+                pass
             mark_stage_done(11)
 
             if not qc_report.passed or missing_files:

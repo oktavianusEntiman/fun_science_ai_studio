@@ -16,9 +16,9 @@ class ChapterEntry(BaseModel):
 
 
 class ThumbnailConcept(BaseModel):
-    headline_text: str = Field(default="BRAIN FREEZE EXPLAINED")
+    headline_text: str = Field(default="WAIT... HOW?")
     facial_expression: str = Field(default="surprised")
-    focal_visual: str = Field(default="Stylized host with brain cold-stimulus diagram")
+    focal_visual: str = Field(default="Clean high-contrast flat-vector science diagram")
 
 
 class YoutubePolicyNotes(BaseModel):
@@ -107,7 +107,7 @@ class SeoGenerator:
 
         chapter_block = "\n".join(f"{c.timestamp} {c.title}" for c in chapters)
         refs_block = "\n".join(
-            f"- {r.title} ({getattr(r, 'source_name', None) or getattr(r, 'source', None) or getattr(r, 'publisher', 'Scientific Study')}, {getattr(r, 'year', 'n.d.')})"
+            f"- {r.title} ({getattr(r, 'institution_or_journal', None) or getattr(r, 'source_name', None) or getattr(r, 'source', None) or 'Scientific Study'})"
             for r in dossier.references[:6]
         )
 

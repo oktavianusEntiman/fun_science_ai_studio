@@ -111,13 +111,15 @@ class ScriptGenerator:
         target_wpm: int = 148,
         min_duration_seconds: int = 510,
         force_refresh: bool = False,
+        brief_context: str = "",
     ) -> VideoScript:
         cache_payload = {
             "topic": topic.strip().lower(),
             "title": selected_title.strip(),
             "wpm": target_wpm,
             "model": self.client.default_model,
-            "v": 3,
+            "has_brief": bool(brief_context.strip()),
+            "v": 4,
         }
         if not force_refresh:
             cached = self.cache.get("script", cache_payload)
@@ -125,12 +127,13 @@ class ScriptGenerator:
                 return VideoScript(**cached)
 
         research_summary = dossier.model_dump_json(indent=2)
+        brief_block = f"UPSTREAM CONTENT BRIEF & STORYTELLING BLUEPRINT:\n{brief_context.strip()}\n\n" if brief_context.strip() else ""
         prompt = f"""Write a complete, deeply engaging 10-to-12-minute YouTube narration script (1,550 to 1,750 words).
             Video Title: "{selected_title}"
             Topic: "{topic}"
             Target Speaking Rate: {target_wpm} words per minute.
 
-            Use this verified research dossier:
+            {brief_block}Use this verified research dossier:
             {research_summary}
 
             Remember:

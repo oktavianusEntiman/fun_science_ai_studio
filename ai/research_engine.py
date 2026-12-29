@@ -50,15 +50,23 @@ class ResearchEngine:
         self.client = client
         self.cache = cache
 
-    def run(self, topic: str, force_refresh: bool = False) -> ResearchDossier:
-        cache_payload = {"topic": topic.strip().lower(), "model": self.client.default_model, "v": 1}
+    def run(self, topic: str, force_refresh: bool = False, upstream_context: str = "") -> ResearchDossier:
+        cache_payload = {"topic": topic.strip().lower(), "model": self.client.default_model, "has_upstream": bool(upstream_context.strip()), "v": 2}
         if not force_refresh:
             cached = self.cache.get("research", cache_payload)
             if cached:
                 return ResearchDossier(**cached)
 
+        upstream_block = ""
+        if upstream_context.strip():
+            upstream_block = f"""
+
+UPSTREAM INTELLIGENCE EVIDENCE & VERIFICATION NOTES (PRESERVE & VERIFY, DO NOT DISCARD):
+{upstream_context.strip()}
+"""
+
         prompt = f"""Conduct structured scientific research for a 10-12 minute educational YouTube video aimed at a general US audience.
-Topic: "{topic}"
+Topic: "{topic}"{upstream_block}
 
 Return a JSON object with this exact structure:
 {{
