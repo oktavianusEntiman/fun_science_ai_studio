@@ -19,7 +19,7 @@ class FlatVectorMotionEngine:
 
     def __init__(
         self,
-        fps: int = 30,
+        fps: int = 24,
         crf: int = 19,
         ffmpeg_exe: str = "ffmpeg",
         character_spec: Optional[CharacterSpec] = None,

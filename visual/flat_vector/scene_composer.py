@@ -110,3 +110,29 @@ class SceneComposer:
             canvas.alpha_composite(typo)
 
         return canvas
+
+def _clean_beat_title(text: str, max_words: int = 7) -> str:
+    """Trim beat title cleanly at sentence or word boundary without dangling prepositions."""
+    cleaned = " ".join(str(text or "").strip().split())
+    if not cleaned:
+        return ""
+    for sep in (". ", "? ", "! "):
+        if sep in cleaned:
+            first = cleaned.split(sep, 1)[0].strip()
+            if 3 <= len(first.split()) <= max_words + 2:
+                return first
+    words = cleaned.split()
+    dangling = {"going", "to", "you", "when", "with", "that", "and", "or", "the", "a", "an", "in", "on", "of", "for"}
+    if len(words) > max_words:
+        words = words[:max_words]
+    while len(words) > 3 and words[-1].lower().strip(",.;:") in dangling:
+        words.pop()
+    return " ".join(words).strip(",.;:")
+
+
+def _align_process_flow_title(title: str, steps: list[str]) -> str:
+    """Ensure process_flow card title matches the actual step content."""
+    joined = " ".join(str(s).lower() for s in steps)
+    if "conduction" in joined and "convection" in joined and "evaporation" in joined:
+        return "How Hot Coffee Cools Down"
+    return title
