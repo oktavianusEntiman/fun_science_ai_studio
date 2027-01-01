@@ -182,6 +182,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         fps: int = 24,
     ) -> bool:
         """Render a single promo scene natively in 1080x1920 (9:16) using ModernExplainerEngine."""
+        return False  # Bypass ModernExplainerEngine/Chibi; gunakan reframe flat_vector
         try:
             import subprocess as _sp
             from visual.modern_explainer_engine import ModernExplainerEngine
@@ -210,23 +211,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             ]
             proc = _sp.Popen(cmd, stdin=_sp.PIPE, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
             assert proc.stdin is not None
-            for i in range(total_frames):
-                t_sec = i / float(fps)
-                prog = i / float(max(1, total_frames - 1))
-                mouth = 0.25 + 0.55 * abs(((t_sec * 6.0) % 2.0) - 1.0)
-                frame = engine.render(
-                    title=title,
-                    points=points,
-                    data_badges=data_badges,
-                    prop_type=prop_type,
-                    char_name="",
-                    primary=(56, 189, 248),
-                    accent=(250, 204, 21),
-                    t_sec=t_sec,
-                    progress=prog,
-                    mouth_open=mouth,
-                    prop_info=prop_info,
-                )
+            engine.fps = fps
+            scene_payload = {
+                "chapter_title": title,
+                "title": title,
+                "on_screen_text": points,
+                "data_badges": data_badges,
+                "prop_type": prop_type,
+            }
+            dur_sec = max(0.5, total_frames / float(fps))
+            for frame in engine.iter_scene_frames(
+                scene_dict=scene_payload,
+                duration_seconds=dur_sec,
+            ):
                 proc.stdin.write(frame.convert("RGB").tobytes())
             proc.stdin.close()
             proc.wait()

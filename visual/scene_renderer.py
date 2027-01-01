@@ -314,7 +314,23 @@ class SceneRenderer:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_fh, creationflags=creationflags)
             try:
                 assert proc.stdin is not None
-                if scene.infographic_template == "channel_opening_bumper" or "bumper" in scene.scene_id:
+                if self.flat_vector_engine is not None and (scene.infographic_template == "channel_opening_bumper" or "bumper" in scene.scene_id.lower()):
+                    from visual.flat_vector.web_renderer import render_bumper_web_mp4
+                    if proc and proc.stdin:
+                        try:
+                            proc.stdin.close()
+                        except Exception:
+                            pass
+                        proc.wait()
+                    render_bumper_web_mp4(
+                        output_mp4=output_mp4,
+                        duration=2.5,
+                        fps=self.fps,
+                        width=1920,
+                        height=1080,
+                    )
+                    return output_mp4
+                elif scene.infographic_template == "channel_opening_bumper" or "bumper" in scene.scene_id:
                     for f_idx in range(total_frames):
                         if cancel_check and not cancel_check():
                             proc.kill()
@@ -328,29 +344,32 @@ class SceneRenderer:
                         )
                         proc.stdin.write(frame.tobytes())
                 elif self.flat_vector_engine is not None:
-                    from visual.flat_vector.scene_composer import SceneSpec
-                    from visual.flat_vector.motion_director import apply_camera_drift
-                    scene_dict = scene.model_dump() if hasattr(scene, "model_dump") else dict(scene.__dict__)
-                    title_text = str(scene_dict.get("title") or scene_dict.get("on_screen_text") or "").strip()
-                    narration_text = str(scene_dict.get("narration_segment") or scene_dict.get("narration") or "").strip()
-                    fv_title = title_text or " ".join(narration_text.split()[:6]).upper()
-                    fv_title = title_text or " ".join(narration_text.split()[:6]).upper()
-                    fv_spec = SceneSpec(
-                        width=self.width,
-                        height=self.height,
-                        title_text=fv_title,
-                        character_pose="explain",
-                        character_expression="happy",
-                        character_talking=True,
+                    from visual.flat_vector.storyboard_runner import render_chapter_beats_mp4
+                    if cancel_check:
+                        cancel_check()
+                    scene_dict = scene.model_dump() if hasattr(scene, 'model_dump') else dict(scene.__dict__)
+                    scene_id = str(getattr(scene, 'scene_id', '') or scene_dict.get('scene_id', '') or '')
+                    scene_idx = int(getattr(scene, 'index', 0) or scene_dict.get('index', 0) or 0)
+                    is_intro = (scene_id == 'scene_01' or scene_id == 'scene_01a') and ('bumper' not in scene_id.lower())
+                    if proc and proc.stdin:
+                        try:
+                            proc.stdin.close()
+                        except Exception:
+                            pass
+                        proc.wait()
+                    if 'bumper' in scene_id.lower():
+                        # Bypass total bumper desain lama di tengah video
+                        return None
+                    render_chapter_beats_mp4(
+                        chapter_dict=scene_dict,
+                        output_mp4=output_mp4,
+                        audio_path=audio_path if 'audio_path' in locals() else None,
+                        duration=duration,
+                        include_bumper=False,
+                        cameo_mode=True,
+                        fps=self.fps,
                     )
-                    total_frames = max(1, int(round(duration * self.fps)))
-                    for i in range(total_frames):
-                        if cancel_check:
-                            cancel_check()
-                        t_norm = i / max(1, total_frames - 1)
-                        frame_img = self.flat_vector_engine.composer.compose_frame(fv_spec, t=i / self.fps)
-                        frame_img = apply_camera_drift(frame_img.convert("RGB"), t_norm, zoom_amount=0.05)
-                        proc.stdin.write(frame_img.tobytes())
+                    return output_mp4
                 elif self.modern_explainer_engine is not None:
                     scene_dict = scene.model_dump() if hasattr(scene, 'model_dump') else dict(scene.__dict__)
                     for rgb_frame in self.modern_explainer_engine.iter_scene_frames(

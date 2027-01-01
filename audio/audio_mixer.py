@@ -86,7 +86,7 @@ class AudioMixer:
         for scene in storyboard.scenes:
             # Handle instrumental bumper scenes (e.g., consistent 3.5s channel opening)
             if not scene.narration_segment.strip():
-                bumper_dur = max(3.0, round(scene.end_seconds - scene.start_seconds, 3))
+                bumper_dur = 2.5  # terkunci tepat 2.5s untuk bumper tanpa padding gelap
                 entry = TimelineTimingEntry(
                     scene_id=scene.scene_id,
                     scene_number=scene.scene_number,

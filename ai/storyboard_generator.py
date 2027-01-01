@@ -1,4 +1,6 @@
-"""Generates validated structured JSON storyboards and recurring character specs."""
+"""
+# Rule: Skip "welcome back" intro line in narration/beats.
+Generates validated structured JSON storyboards and recurring character specs."""
 
 from pathlib import Path
 from typing import List, Literal
@@ -296,3 +298,47 @@ Return strictly valid JSON:
             package.total_duration_seconds = round(package.total_duration_seconds + 3.5, 2)
         self.cache.set("storyboard", cache_payload, package.model_dump())
         return package
+
+# STRICT FLAT_VECTOR HEADLINE RULE: beat_title must be a complete 3-5 word key phrase (never truncated mid-sentence). process_flow steps must strictly match the beat narration topic.
+# NO GENERIC STEP LABELS: process_flow steps must use 1-2 word descriptive labels (never 'Step 1', 'Step 2', 'Step 3'). beat_title must be a complete 3-5 word phrase.
+
+
+def ensure_dynamic_single_bumper(scenes: list, bumper_duration: float = 2.5) -> list:
+    """
+    Sisipkan tepat 1 bumper di batas antara akhir segmen intro
+    dan awal pembahasan utama (tanpa hardcode detik 38/42).
+    """
+    bumper_scene = None
+    filtered = []
+    for s in scenes:
+        sid = getattr(s, "scene_id", None) or (s.get("scene_id") if isinstance(s, dict) else "")
+        tpl = getattr(s, "infographic_template", None) or (s.get("infographic_template") if isinstance(s, dict) else "")
+        if sid == "scene_01b_bumper" or tpl == "channel_opening_bumper":
+            if bumper_scene is None:
+                bumper_scene = s
+            continue
+        filtered.append(s)
+
+    if bumper_scene is None or not filtered:
+        return scenes
+
+    # Cari akhir segmen intro: default tepat setelah scene pertama (index 0)
+    insert_idx = 1
+    for i, s in enumerate(filtered):
+        sid = str(getattr(s, "scene_id", None) or (s.get("scene_id") if isinstance(s, dict) else "")).lower()
+        title = str(getattr(s, "chapter_title", None) or (s.get("chapter_title") if isinstance(s, dict) else "")).lower()
+        if "intro" in sid or "hook" in sid or "hidden question" in title:
+            insert_idx = i + 1
+
+    # Hitung start/end dinamis berdasarkan scene sebelumnya
+    prev = filtered[max(0, insert_idx - 1)]
+    prev_end = float(getattr(prev, "end_seconds", None) or (prev.get("end_seconds", 0.0) if isinstance(prev, dict) else 0.0))
+    if isinstance(bumper_scene, dict):
+        bumper_scene["start_seconds"] = round(prev_end, 2)
+        bumper_scene["end_seconds"] = round(prev_end + bumper_duration, 2)
+    else:
+        bumper_scene.start_seconds = round(prev_end, 2)
+        bumper_scene.end_seconds = round(prev_end + bumper_duration, 2)
+
+    filtered.insert(insert_idx, bumper_scene)
+    return filtered

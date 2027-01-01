@@ -86,4 +86,12 @@ class ProjectManager:
         checkpoint_file = project_path / "checkpoint.json"
         temp_file = project_path / "checkpoint.json.tmp"
         temp_file.write_text(checkpoint.model_dump_json(indent=2), encoding="utf-8")
-        temp_file.replace(checkpoint_file)
+        import time
+        for _attempt in range(5):
+            try:
+                temp_file.replace(checkpoint_file)
+                break
+            except PermissionError:
+                if _attempt == 4:
+                    raise
+                time.sleep(0.2 * (_attempt + 1))

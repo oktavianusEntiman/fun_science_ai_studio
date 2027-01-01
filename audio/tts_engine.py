@@ -208,6 +208,8 @@ class LocalTTSEngine:
                     total,
                     self._active_backend,
                 )
+                if not (scene.narration_segment or "").strip() or scene.scene_id == "scene_01b_bumper":
+                    continue
                 results[scene.scene_id] = self.synthesize_text(scene.narration_segment, wav_path)
 
             if progress_callback:
