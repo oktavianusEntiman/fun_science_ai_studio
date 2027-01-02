@@ -199,7 +199,19 @@ class SceneRenderer:
         return img
 
     def _render_outro_cta_clip(self, output_mp4: Path, duration: float = 6.0) -> Path:
-        """Always generate a clean Outro CTA clip (Like, Subscribe & Comment)."""
+        """Always generate a clean Outro CTA clip (modern dark glass for flat_vector, untouched legacy for chibi)."""
+        if getattr(self, "engine_mode", "") == "flat_vector":
+            try:
+                from visual.flat_vector.web_renderer import render_outro_cta_web_mp4
+                return render_outro_cta_web_mp4(
+                    output_mp4=output_mp4,
+                    duration=duration,
+                    fps=self.fps,
+                    width=self.width,
+                    height=self.height,
+                )
+            except Exception as exc:
+                self.logger.warning("[Visual] flat_vector Outro CTA fallback to legacy: %s", exc)
         total_frames = max(1, int(round(duration * self.fps)))
         temp_mp4 = output_mp4.with_suffix(".tmp.mp4")
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)

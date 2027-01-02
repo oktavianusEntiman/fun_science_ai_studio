@@ -195,3 +195,20 @@ class SoundManager:
                 "commercial_use_permitted": True,
             },
         ]
+    def ensure_cutaway_sfx_cue(self) -> Dict[str, Path]:
+        """Return pop, whoosh, and combined pop_whoosh WAV paths for comic_cutaway."""
+        lib = self.ensure_sfx_library()
+        whoosh_p = lib.get("whoosh", self.sfx_dir / "subtle_whoosh.wav")
+        pop_p = lib.get("pop", self.sfx_dir / "soft_pop.wav")
+        combo_p = self.sfx_dir / "pop_whoosh.wav"
+        if not combo_p.exists():
+            sr = SAMPLE_RATE
+            dur = 0.34
+            n = int(sr * dur)
+            tt = np.linspace(0.0, dur, n, endpoint=False)
+            pop = np.sin(2.0 * np.pi * (420.0 - 240.0 * np.minimum(1.0, tt / 0.12)) * tt) * np.exp(-tt * 28.0) * 0.45
+            rng = np.random.default_rng(7)
+            env = np.sin(np.pi * np.clip(tt / dur, 0.0, 1.0)) ** 1.5
+            wh = rng.normal(0.0, 0.22, n) * env
+            self._write_mono_wav(combo_p, np.clip(pop + wh, -0.95, 0.95), sr)
+        return {"pop": pop_p, "whoosh": whoosh_p, "pop_whoosh": combo_p}

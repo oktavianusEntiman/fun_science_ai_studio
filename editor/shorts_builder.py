@@ -6,14 +6,14 @@ import shutil
 import subprocess
 import wave
 from pathlib import Path
-from typing import Any, List, Optional, Sequence
+from typing import Any, List, Optional, Sequence, Tuple
 
 from ai.storyboard_generator import StoryboardPackage
 from editor.ffmpeg_manager import FFmpegManager
 
 
 class ShortsBuilder:
-    """Creates a vertical 1080x1920 teaser Short (~30-36s) with strictly synced captions."""
+    """Creates a vertical 1080x1920 teaser Short with ambient blurred backdrop and sentence-clean ending."""
 
     def __init__(
         self,
@@ -24,7 +24,6 @@ class ShortsBuilder:
         self.logger = logger or logging.getLogger("fun_science_studio.shorts")
 
     def _get_ffmpeg_exe(self) -> str:
-        """Resolve FFmpeg binary path across FFmpegManager implementations and imageio-ffmpeg."""
         for attr in ("ffmpeg_path", "ffmpeg_bin", "executable", "bin_path", "ffmpeg"):
             val = getattr(self.ffmpeg, attr, None)
             if isinstance(val, (str, Path)) and str(val):
@@ -34,14 +33,12 @@ class ShortsBuilder:
             return sys_ffmpeg
         try:
             import imageio_ffmpeg
-
             return imageio_ffmpeg.get_ffmpeg_exe()
         except Exception:
             return "ffmpeg"
 
     @staticmethod
     def _get_wav_duration_seconds(wav_path: Path) -> Optional[float]:
-        """Read exact spoken audio duration directly from WAV header."""
         try:
             with wave.open(str(wav_path), "rb") as wf:
                 frames = wf.getnframes()
@@ -61,176 +58,128 @@ class ShortsBuilder:
         rem = rem % 6000
         secs = rem // 100
         centis = rem % 100
-        return f"{hrs}:{mins:02d}:{secs:02d}.{centis:02d}"
+        return "%d:%02d:%02d.%02d" % (hrs, mins, secs, centis)
 
     @staticmethod
-    def _split_caption_phrases(text: str, max_words: int = 5) -> List[str]:
-        """Split narration into natural spoken phrases respecting punctuation boundaries."""
-        cleaned = re.sub(r"\s+", " ", text.strip())
+    def _split_sentences(text: str) -> List[str]:
+        cleaned = re.sub(r"\s+", " ", (text or "").strip())
+        if not cleaned:
+            return []
+        parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", cleaned) if p.strip()]
+        # Skip cold greeting lines unsuitable for fresh Shorts viewers
+        return [p for p in parts if not p.lower().startswith("welcome back")]
+
+    @staticmethod
+    def _split_caption_phrases(text: str, max_words: int = 4) -> List[str]:
+        cleaned = re.sub(r"\s+", " ", (text or "").strip())
         if not cleaned:
             return []
         sentences = re.split(r"(?<=[.!?,;:])\s+", cleaned)
         phrases: List[str] = []
         for sentence in sentences:
             words = sentence.split()
-            if not words:
-                continue
             for idx in range(0, len(words), max_words):
                 phrases.append(" ".join(words[idx : idx + max_words]))
         return phrases
 
+    @classmethod
+    def _fit_sentence_window(
+        cls,
+        text: str,
+        full_wav_dur: float,
+        max_dur: float,
+    ) -> Tuple[str, float, float]:
+        """Return (trimmed_text, take_dur, ratio) cutting strictly on a complete sentence boundary."""
+        sents = cls._split_sentences(text)
+        if not sents:
+            return text.strip(), min(full_wav_dur, max_dur), min(1.0, max_dur / max(0.1, full_wav_dur))
+        total_chars = max(1, sum(len(s) for s in sents))
+        if full_wav_dur <= max_dur + 0.5:
+            joined = " ".join(sents)
+            return joined, full_wav_dur, 1.0
+        kept: List[str] = []
+        acc_chars = 0
+        for s in sents:
+            cand_chars = acc_chars + len(s)
+            est_dur = full_wav_dur * (cand_chars / float(total_chars))
+            if kept and est_dur > max_dur:
+                break
+            kept.append(s)
+            acc_chars = cand_chars
+        ratio = min(1.0, acc_chars / float(total_chars))
+        return " ".join(kept), max(3.5, full_wav_dur * ratio), ratio
+
     def _write_vertical_ass_subtitles(
         self,
-        selected_scenes: list,
+        selected_texts: List[str],
         spoken_durations: List[float],
         clip_durations: List[float],
-        spoken_ratios: List[float],
         ass_path: Path,
-        cta_duration: float = 3.5,
+        cta_duration: float = 2.2,
     ) -> None:
-        """Generate character-weighted ASS captions matched to exact spoken WAV durations."""
-        header = """[Script Info]
-ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
-WrapStyle: 1
-
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: HookBanner,Arial,46,&H0015CCFA,&H000000FF,&H001A120B,&HAA000000,-1,0,0,0,100,100,0,0,3,10,0,8,60,60,110,1
-Style: CenterCaption,Arial,62,&H00FFFFFF,&H000000FF,&H0018120B,&H96000000,-1,0,0,0,100,100,0,0,1,5,3,2,80,80,520,1
-Style: CtaBanner,Arial,48,&H0015CCFA,&H000000FF,&H0018120B,&HE0000000,-1,0,0,0,100,100,0,0,3,14,0,2,60,60,180,1
-
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-"""
+        header = (
+            "[Script Info]\n"
+            "ScriptType: v4.00+\n"
+            "PlayResX: 1080\n"
+            "PlayResY: 1920\n"
+            "WrapStyle: 1\n\n"
+            "[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            "Style: HookBanner,Arial,46,&H0015CCFA,&H000000FF,&H001A120B,&HC0000000,-1,0,0,0,100,100,1,0,3,14,0,8,56,56,195,1\n"
+            "Style: CenterCaption,Arial,66,&H00FFFFFF,&H000000FF,&H00141008,&HB0000000,-1,0,0,0,100,100,0,0,1,6,3,2,72,72,535,1\n"
+            "Style: CtaBanner,Arial,46,&H0015CCFA,&H000000FF,&H00141008,&HE6000000,-1,0,0,0,100,100,1,0,3,16,0,2,60,60,210,1\n\n"
+            "[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        )
         total_body = sum(clip_durations)
         total_all = total_body + cta_duration
+        banner_txt = "FIZZLE THEORY \u2022 EVERYDAY PHYSICS"
+        cta_txt = "WATCH FULL VIDEO BELOW \u2193"
         events = [
-            f"Dialogue: 1,0:00:00.00,{self._format_ass_time(total_all)},HookBanner,,0,0,0,,FIZZLETHEORY • QUICK MYSTERY"
+            "Dialogue: 1,0:00:00.00,%s,HookBanner,,0,0,0,,%s"
+            % (self._format_ass_time(total_all), banner_txt)
         ]
 
         cursor = 0.0
-        for sc, spoken_dur, clip_dur, ratio in zip(
-            selected_scenes, spoken_durations, clip_durations, spoken_ratios
-        ):
-            full_words = sc.narration_segment.strip().split()
-            if not full_words:
-                cursor += clip_dur
-                continue
-
-            # Trim words proportionally if the scene was cut mid-way so captions never rush ahead
-            if ratio < 0.99:
-                keep_count = max(1, int(round(len(full_words) * ratio)))
-                trimmed_text = " ".join(full_words[:keep_count])
-            else:
-                trimmed_text = " ".join(full_words)
-
-            chunks = self._split_caption_phrases(trimmed_text, max_words=5)
+        for txt, spoken_dur, clip_dur in zip(selected_texts, spoken_durations, clip_durations):
+            chunks = self._split_caption_phrases(txt, max_words=4)
             if not chunks:
                 cursor += clip_dur
                 continue
-
-            # Weight each phrase by character length + punctuation pause weight
-            weights = []
-            for ch in chunks:
-                pause_bonus = 4.0 if ch.endswith((".", "!", "?")) else (2.0 if ch.endswith(",") else 0.0)
-                weights.append(max(1.0, float(len(ch)) + pause_bonus))
-            total_weight = sum(weights)
-
+            weights = [
+                max(1.0, float(len(ch)) + (4.0 if ch.endswith((".", "!", "?")) else (2.0 if ch.endswith(",") else 0.0)))
+                for ch in chunks
+            ]
+            total_w = sum(weights)
             local_t = cursor
-            active_speech_span = min(spoken_dur, clip_dur)
-            for idx, (chunk, w) in enumerate(zip(chunks, weights)):
-                seg_dur = active_speech_span * (w / total_weight)
+            span = min(spoken_dur, clip_dur)
+            for ch, w in zip(chunks, weights):
+                seg_d = span * (w / total_w)
                 t0 = local_t
-                t1 = min(cursor + active_speech_span, local_t + seg_dur)
-                safe_txt = chunk.replace("{", "(").replace("}", ")")
+                t1 = min(cursor + span, local_t + seg_d)
+                safe = ch.replace("{", "(").replace("}", ")")
                 events.append(
-                    f"Dialogue: 2,{self._format_ass_time(t0)},{self._format_ass_time(t1)},CenterCaption,,0,0,0,,{safe_txt}"
+                    "Dialogue: 2,%s,%s,CenterCaption,,0,0,0,,%s"
+                    % (self._format_ass_time(t0), self._format_ass_time(t1), safe)
                 )
                 local_t = t1
-
             cursor += clip_dur
 
-        cta_start = self._format_ass_time(max(0.0, total_body - 0.25))
+        cta_start = self._format_ass_time(max(0.0, total_body - 0.15))
         cta_end = self._format_ass_time(total_all)
-        events.append(
-            f"Dialogue: 3,{cta_start},{cta_end},CtaBanner,,0,0,0,,FULL EXPLANATION IN RELATED VIDEO ↓"
-        )
-
+        events.append("Dialogue: 3,%s,%s,CtaBanner,,0,0,0,,%s" % (cta_start, cta_end, cta_txt))
         ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
     def _find_scene_audio(self, project_dir: Path, scene_id: str) -> Optional[Path]:
-        """Locate synthesized TTS narration file for a given scene_id."""
         audio_dir = project_dir / "audio"
         if not audio_dir.exists():
             return None
         for ext in ("wav", "mp3", "ogg"):
-            candidate = audio_dir / f"{scene_id}.{ext}"
+            candidate = audio_dir / ("%s.%s" % (scene_id, ext))
             if candidate.exists() and candidate.stat().st_size > 1000:
                 return candidate
-        matches = sorted(audio_dir.glob(f"{scene_id}*.*"))
+        matches = sorted(audio_dir.glob("%s*.*" % scene_id))
         return matches[0] if matches else None
-
-
-    def _render_vertical_scene_clip(
-        self,
-        sc: Any,
-        duration_sec: float,
-        out_mp4: Path,
-        ffmpeg_exe: str,
-        fps: int = 24,
-    ) -> bool:
-        """Render a single promo scene natively in 1080x1920 (9:16) using ModernExplainerEngine."""
-        return False  # Bypass ModernExplainerEngine/Chibi; gunakan reframe flat_vector
-        try:
-            import subprocess as _sp
-            from visual.modern_explainer_engine import ModernExplainerEngine
-            from visual.prop_library_generator import resolve_scene_prop
-
-            engine = ModernExplainerEngine(width=1080, height=1920)
-            total_frames = max(1, int(round(duration_sec * fps)))
-            title = getattr(sc, "visual_title", "") or getattr(sc, "scene_id", "")
-            points = list(getattr(sc, "key_points", None) or getattr(sc, "bullet_points", None) or [])
-            data_badges = list(getattr(sc, "data_badges", None) or [])
-            prop_type = str(getattr(sc, "infographic_template", "") or "")
-            prop_info = None
-            try:
-                prop_info = resolve_scene_prop(title, prop_type)
-            except Exception:
-                pass
-
-            cmd = [
-                ffmpeg_exe, "-y",
-                "-f", "rawvideo", "-vcodec", "rawvideo",
-                "-s", "1080x1920", "-pix_fmt", "rgb24", "-r", str(fps),
-                "-i", "-",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-                "-pix_fmt", "yuv420p", "-an",
-                str(out_mp4),
-            ]
-            proc = _sp.Popen(cmd, stdin=_sp.PIPE, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
-            assert proc.stdin is not None
-            engine.fps = fps
-            scene_payload = {
-                "chapter_title": title,
-                "title": title,
-                "on_screen_text": points,
-                "data_badges": data_badges,
-                "prop_type": prop_type,
-            }
-            dur_sec = max(0.5, total_frames / float(fps))
-            for frame in engine.iter_scene_frames(
-                scene_dict=scene_payload,
-                duration_seconds=dur_sec,
-            ):
-                proc.stdin.write(frame.convert("RGB").tobytes())
-            proc.stdin.close()
-            proc.wait()
-            return proc.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 1000
-        except Exception as exc:
-            self.logger.warning("[Shorts] Native 9:16 render fallback (%s): %s", getattr(sc, "scene_id", ""), exc)
-            return False
 
     def build_promo_short(
         self,
@@ -240,9 +189,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         output_short_mp4: Path,
         caption_txt_path: Path,
         work_dir: Path,
-        max_body_seconds: float = 34.0,
+        max_body_seconds: float = 40.0,
     ) -> Optional[Path]:
-        """Extract hook + setup scenes with exact WAV-duration synced captions and NCS music bed."""
+        """Build 1080x1920 vertical promo Short with blurred ambient backdrop, zoomed hero window, and clean sentence ending."""
         work_dir.mkdir(parents=True, exist_ok=True)
         output_short_mp4.parent.mkdir(parents=True, exist_ok=True)
         ffmpeg_exe = self._get_ffmpeg_exe()
@@ -252,8 +201,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         timing_lookup = {t.scene_id: t for t in timings}
 
         candidate_scenes = [
-            sc
-            for sc in storyboard.scenes
+            sc for sc in storyboard.scenes
             if sc.infographic_template != "channel_opening_bumper"
             and sc.scene_id in clip_lookup
             and sc.scene_id in timing_lookup
@@ -262,246 +210,139 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             self.logger.warning("[Shorts] Tidak ada klip adegan yang tersedia untuk promo Short.")
             return None
 
-        selected_scenes = []
+        selected_texts: List[str] = []
         selected_clips: List[Path] = []
         selected_audios: List[Path] = []
-        selected_clip_durations: List[float] = []
-        selected_spoken_durations: List[float] = []
-        selected_ratios: List[float] = []
+        selected_clip_durs: List[float] = []
+        selected_spoken_durs: List[float] = []
         accum = 0.0
 
-        for sc in candidate_scenes[:3]:
+        # Prioritize the Cold Open Hook cleanly so the Short ends on its natural open-loop cliffhanger
+        for sc in candidate_scenes[:2]:
             t_info = timing_lookup[sc.scene_id]
             src_audio = self._find_scene_audio(project_dir, sc.scene_id)
             exact_wav_dur = self._get_wav_duration_seconds(src_audio) if src_audio else None
             timeline_dur = max(1.0, t_info.end_seconds - t_info.start_seconds)
-
-            # Use exact spoken WAV duration + tiny 0.20s breath pause instead of bloated timeline padding
-            natural_scene_dur = (exact_wav_dur + 0.20) if exact_wav_dur else timeline_dur
+            base_speech = exact_wav_dur if exact_wav_dur else timeline_dur
             remaining = max_body_seconds - accum
-            if remaining < 4.5:
+            if accum >= 24.0 or remaining < 8.0:
                 break
 
-            take_dur = min(natural_scene_dur, remaining)
-            base_speech = exact_wav_dur if exact_wav_dur else timeline_dur
-            spoken_in_clip = min(base_speech, take_dur)
-            ratio = min(1.0, spoken_in_clip / max(0.1, base_speech))
-
-            trimmed_clip = work_dir / f"trim_{sc.scene_id}.mp4"
-            native_ok = self._render_vertical_scene_clip(
-                sc=sc,
-                duration_sec=take_dur,
-                out_mp4=trimmed_clip,
-                ffmpeg_exe=ffmpeg_exe,
+            fit_txt, spoken_in_clip, _ratio = self._fit_sentence_window(
+                sc.narration_segment, base_speech, remaining
             )
-            if not native_ok:
-                subprocess.run(
-                    [
-                        ffmpeg_exe,
-                        "-y",
-                        "-i",
-                        str(clip_lookup[sc.scene_id]),
-                        "-t",
-                        f"{take_dur:.3f}",
-                        "-vf",
-                        "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#0f172a",
-                        "-c:v",
-                        "libx264",
-                        "-preset",
-                        "veryfast",
-                        "-crf",
-                        "20",
-                        "-pix_fmt",
-                        "yuv420p",
-                        "-an",
-                        str(trimmed_clip),
-                    ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
+            take_dur = min(remaining, spoken_in_clip + 0.18)
 
-            trimmed_wav = work_dir / f"trim_{sc.scene_id}.wav"
+            trimmed_clip = work_dir / ("trim_%s.mp4" % sc.scene_id)
+            subprocess.run(
+                [
+                    ffmpeg_exe, "-y", "-i", str(clip_lookup[sc.scene_id]),
+                    "-t", "%.3f" % take_dur,
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                    "-pix_fmt", "yuv420p", "-an", str(trimmed_clip),
+                ],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+
+            trimmed_wav = work_dir / ("trim_%s.wav" % sc.scene_id)
             if src_audio is not None:
                 subprocess.run(
                     [
-                        ffmpeg_exe,
-                        "-y",
-                        "-i",
-                        str(src_audio),
-                        "-af",
-                        f"apad=whole_dur={take_dur:.3f},atrim=0:{take_dur:.3f},aresample=48000",
-                        "-ac",
-                        "2",
-                        str(trimmed_wav),
+                        ffmpeg_exe, "-y", "-i", str(src_audio),
+                        "-af", "apad=whole_dur=%.3f,atrim=0:%.3f,aresample=48000" % (take_dur, take_dur),
+                        "-ac", "2", str(trimmed_wav),
                     ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
             else:
                 subprocess.run(
                     [
-                        ffmpeg_exe,
-                        "-y",
-                        "-f",
-                        "lavfi",
-                        "-i",
-                        "anullsrc=r=48000:cl=stereo",
-                        "-t",
-                        f"{take_dur:.3f}",
-                        str(trimmed_wav),
+                        ffmpeg_exe, "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                        "-t", "%.3f" % take_dur, str(trimmed_wav),
                     ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 )
 
-            selected_scenes.append(sc)
+            selected_texts.append(fit_txt)
             selected_clips.append(trimmed_clip)
             selected_audios.append(trimmed_wav)
-            selected_clip_durations.append(take_dur)
-            selected_spoken_durations.append(spoken_in_clip)
-            selected_ratios.append(ratio)
+            selected_clip_durs.append(take_dur)
+            selected_spoken_durs.append(min(spoken_in_clip, take_dur))
             accum += take_dur
 
         if not selected_clips:
             return None
 
-        concat_vid_list = work_dir / "shorts_vid_concat.txt"
-        concat_vid_list.write_text(
-            "\n".join(f"file '{p.resolve().as_posix()}'" for p in selected_clips),
-            encoding="utf-8",
-        )
+        concat_vid = work_dir / "shorts_vid_concat.txt"
+        concat_vid.write_text("\n".join("file '%s'" % p.resolve().as_posix() for p in selected_clips), encoding="utf-8")
         raw_tease_mp4 = work_dir / "tease_16x9.mp4"
         subprocess.run(
-            [
-                ffmpeg_exe,
-                "-y",
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-i",
-                str(concat_vid_list),
-                "-c",
-                "copy",
-                str(raw_tease_mp4),
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_vid), "-c", "copy", str(raw_tease_mp4)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
-        concat_aud_list = work_dir / "shorts_aud_concat.txt"
-        concat_aud_list.write_text(
-            "\n".join(f"file '{p.resolve().as_posix()}'" for p in selected_audios),
-            encoding="utf-8",
-        )
+        concat_aud = work_dir / "shorts_aud_concat.txt"
+        concat_aud.write_text("\n".join("file '%s'" % p.resolve().as_posix() for p in selected_audios), encoding="utf-8")
         raw_tease_wav = work_dir / "tease_audio.wav"
         subprocess.run(
-            [
-                ffmpeg_exe,
-                "-y",
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-i",
-                str(concat_aud_list),
-                "-c",
-                "copy",
-                str(raw_tease_wav),
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_aud), "-c", "copy", str(raw_tease_wav)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
-        cta_hold = 3.5
+        cta_hold = 2.2
         total_short_dur = accum + cta_hold
 
         ass_path = work_dir / "shorts_captions.ass"
         self._write_vertical_ass_subtitles(
-            selected_scenes=selected_scenes,
-            spoken_durations=selected_spoken_durations,
-            clip_durations=selected_clip_durations,
-            spoken_ratios=selected_ratios,
+            selected_texts=selected_texts,
+            spoken_durations=selected_spoken_durs,
+            clip_durations=selected_clip_durs,
             ass_path=ass_path,
             cta_duration=cta_hold,
         )
         escaped_ass = ass_path.resolve().as_posix().replace(":", "\\:")
 
+        # Ambient blurred full-height backdrop + zoomed 1080x652 framed hero (trims only outer dark margin)
         vf_chain = (
-            f"[0:v]tpad=stop_mode=clone:stop_duration={cta_hold:.2f},"
-            f"scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#0f172a,"
-            f"ass='{escaped_ass}'[vout]"
-        )
+            "[0:v]tpad=stop_mode=clone:stop_duration=%.2f,split=2[bgsrc][fgsrc];"
+            "[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=28,eq=brightness=-0.26:saturation=1.25[bg];"
+            "[fgsrc]scale=1156:650:force_original_aspect_ratio=increase,crop=1080:650,pad=1084:654:2:2:color=#38bdf8@0.55[fg];"
+            "[bg][fg]overlay=(W-w)/2:430,ass='%s'[vout]"
+        ) % (cta_hold, escaped_ass)
 
         bed_wav = project_dir / "audio_mix" / "ncs_background_bed.wav"
-        af_chain = (
-            f"[1:a]apad=pad_dur={cta_hold:.2f},"
-            f"afade=t=out:st={max(0.5, total_short_dur - 1.2):.2f}:d=1.2[voice];"
+        af_chain = "[1:a]apad=pad_dur=%.2f,afade=t=out:st=%.2f:d=0.9[voice];" % (
+            cta_hold, max(0.5, total_short_dur - 0.9)
         )
-
-        cmd_render = [
-            ffmpeg_exe,
-            "-y",
-            "-i",
-            str(raw_tease_mp4),
-            "-i",
-            str(raw_tease_wav),
-        ]
-
+        cmd = [ffmpeg_exe, "-y", "-i", str(raw_tease_mp4), "-i", str(raw_tease_wav)]
         if bed_wav.exists():
-            cmd_render.extend(["-i", str(bed_wav)])
+            cmd.extend(["-i", str(bed_wav)])
             af_chain += (
-                f"[2:a]atrim=0:{total_short_dur:.3f},volume=0.16,"
-                f"afade=t=out:st={max(0.5, total_short_dur - 1.2):.2f}:d=1.2[bgm];"
+                "[2:a]atrim=0:%.3f,volume=0.18,afade=t=out:st=%.2f:d=1.0[bgm];"
                 "[voice][bgm]amix=inputs=2:duration=first:dropout_transition=0[aout]"
-            )
+            ) % (total_short_dur, max(0.5, total_short_dur - 1.0))
         else:
             af_chain += "[voice]anull[aout]"
 
-        cmd_render.extend(
-            [
-                "-filter_complex",
-                f"{vf_chain};{af_chain}",
-                "-map",
-                "[vout]",
-                "-map",
-                "[aout]",
-                "-c:v",
-                "libx264",
-                "-preset",
-                "medium",
-                "-crf",
-                "20",
-                "-pix_fmt",
-                "yuv420p",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "192k",
-                "-shortest",
-                "-movflags",
-                "+faststart",
-                str(output_short_mp4),
-            ]
-        )
+        cmd.extend([
+            "-filter_complex", "%s;%s" % (vf_chain, af_chain),
+            "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
+            str(output_short_mp4),
+        ])
 
         self.logger.info(
             "[Shorts] Merender video promosi vertikal 9:16 sinkron (%.1f detik) -> %s",
-            total_short_dur,
-            output_short_mp4.name,
+            total_short_dur, output_short_mp4.name,
         )
-        subprocess.run(cmd_render, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-        hook_line = selected_scenes[0].narration_segment.strip().split(".")[0]
+        hook_line = (self._split_sentences(selected_texts[0]) or [selected_texts[0]])[0]
         caption_body = (
-            f"{hook_line} 🤯🧠\n\n"
-            f"Tap the Related Video below to watch the full breakdown on FizzleTheory!\n\n"
-            f"#shorts #science #funfacts #fizzletheory #curiosity #didyouknow"
-        )
+            "%s \U0001f92f\U0001f9e0\n\n"
+            "Tap the Related Video below to watch the full breakdown on Fizzle Theory!\n\n"
+            "#shorts #science #physics #fizzletheory #curiosity #didyouknow"
+        ) % hook_line
         caption_txt_path.write_text(caption_body, encoding="utf-8")
         return output_short_mp4

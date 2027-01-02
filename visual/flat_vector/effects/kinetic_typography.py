@@ -87,3 +87,12 @@ class KineticTypography:
             cursor_x += word_widths[idx] + space_w
 
         return overlay
+
+
+def format_concept_headline(raw_title: str, context: str = "", chapter_title: str = "") -> str:
+    from visual.flat_vector.headline_sanitizer import sanitize_beat_headline
+    return sanitize_beat_headline(raw_title, context, chapter_title)
+
+def format_subtitle_line(text: str) -> str:
+    from visual.flat_vector.headline_sanitizer import capitalize_subtitle
+    return capitalize_subtitle(text)

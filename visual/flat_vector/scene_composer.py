@@ -136,3 +136,12 @@ def _align_process_flow_title(title: str, steps: list[str]) -> str:
     if "conduction" in joined and "convection" in joined and "evaporation" in joined:
         return "How Hot Coffee Cools Down"
     return title
+
+
+def compose_data_card_visual(title: str, items: list, source: str = "", size: tuple = (760, 440), progress: float = 1.0):
+    """Compose split-layout data_card panel through ChartAnimator."""
+    return ChartAnimator().render_data_card_panel(title=title, items=items, source=source, size=size, progress=progress)
+
+def resolve_stage3_headline(raw_title: str, context: str = "", chapter_title: str = "") -> str:
+    from visual.flat_vector.headline_sanitizer import sanitize_beat_headline
+    return sanitize_beat_headline(raw_title, context, chapter_title)

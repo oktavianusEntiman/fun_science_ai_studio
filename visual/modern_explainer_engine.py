@@ -1175,10 +1175,10 @@ class FlatVector2DRenderer:
                 if not prop_info:
                     draw.rectangle([sx0 + 142, sy0 + 112, sx0 + 158, floor_y + 4], fill=(120, 78, 42), outline=INK, width=2)
                     draw.rounded_rectangle([sx0, sy0, sx0 + 300, sy0 + 112], radius=14, fill=(30, 58, 72), outline=(146, 102, 62), width=6)
-                    f_s = _load_font(26, bold=True)
-                    draw.text((sx0 + 24, sy0 + 22), labels[0].upper()[:18], font=f_s, fill=(248, 250, 252))
+                    from visual.infographic_engine import draw_left_wrapped
+                    draw_left_wrapped(draw, sx0 + 20, sy0 + 16, labels[0].upper(), 260, fill=(248, 250, 252), max_lines=2, start_size=22, min_size=14, bold=True, line_gap=2)
                     if len(labels) > 1:
-                        draw.text((sx0 + 24, sy0 + 60), labels[1][:18], font=f_s, fill=(250, 204, 21))
+                        draw_left_wrapped(draw, sx0 + 20, sy0 + 60, labels[1], 260, fill=(250, 204, 21), max_lines=2, start_size=20, min_size=13, bold=True, line_gap=2)
         elif world == "bridge":
             _draw_flat_cartoon_person(
                 draw,

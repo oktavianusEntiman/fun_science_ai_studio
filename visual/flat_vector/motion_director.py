@@ -18,7 +18,7 @@ SCENE_TYPES = [
     "kinetic_typography",
 ]
 
-TRANSITIONS = ["slide", "wipe", "cross_zoom"]
+TRANSITIONS = ["slide", "fast_dissolve", "cross_zoom"]
 
 # Easing functions (t in [0.0, 1.0])
 def ease_out_cubic(t: float) -> float:
@@ -125,6 +125,8 @@ def composite_transition(
     out = Image.new("RGBA", (w, h), (0, 0, 0, 255))
 
     if kind == "wipe":
+        kind = "fast_dissolve"
+    if kind == "_disabled_wipe":
         split_x = int(w * t)
         out.paste(frame_a.convert("RGBA"), (0, 0))
         if split_x > 0:
@@ -144,3 +146,13 @@ def composite_transition(
     out.paste(frame_a.convert("RGBA"), (-offset, 0))
     out.paste(frame_b.convert("RGBA"), (w - offset, 0))
     return out.convert("RGB")
+
+
+def get_cameo_placement(layout: str, beat_index: int = 0) -> Dict[str, Any]:
+    """Dynamic cameo_female position and scale by Stage 3 layout."""
+    if layout == "animated_demo":
+        return {"position": "hidden", "scale": 0.0}
+    if layout == "comic_cutaway":
+        return {"position": "slide-in-left", "scale": 1.15}
+    side = "bottom-right" if (beat_index % 2 == 0) else "bottom-left"
+    return {"position": side, "scale": 0.68 if layout in ("myth_vs_fact", "process_flow") else 0.78}

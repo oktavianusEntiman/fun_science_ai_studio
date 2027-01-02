@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from ai.storyboard_generator import CharacterProfile, StoryboardScene
 from visual.character_engine import CharacterEngine
 from visual.infographic_engine import InfographicEngine, load_ui_font
+from visual.infographic_engine import render_annotated_prop_stage
 from visual.prop_library_generator import (
     CHIBI_PROPS_DIR,
     composite_prop_layer,
@@ -76,6 +77,7 @@ class AnimationEngine:
         is_cartoon_story: bool,
         t_seconds: float,
         progress: float,
+        slide_offset_x: int = 0,
     ) -> None:
         """Composite a chibi prop with a gentle bob and soft sticker halo/shadow."""
         if not prop_info:
@@ -94,30 +96,42 @@ class AnimationEngine:
                 box = (980, 195 + bob_y, 1660, 715 + bob_y)
         else:
             if role == "handheld":
-                box = (415, 480 + bob_y, 685, 750 + bob_y)
+                # Keep handheld prop cleanly left of infographic panel (x=600)
+                box = (330, 480 + bob_y, 565, 715 + bob_y)
             else:
-                # Subtle floating chibi companion card in bottom-right corner without blocking panel text
-                box = (1545, 650 + bob_y, 1870, 930 + bob_y)
+                # Dedicated right-side companion column, 100% outside the 950px window card (ends at x=1550)
+                box = (1586 + slide_offset_x, 360 + bob_y, 1866 + slide_offset_x, 640 + bob_y)
 
         draw = ImageDraw.Draw(canvas, "RGBA")
         x0, y0, x1, y1 = box
         cx = (x0 + x1) // 2
         cy = (y0 + y1) // 2
-        if is_cartoon_story:
-            # Ground shadow / soft glow under stage prop
+        if is_cartoon_story and role != "handheld":
+            # Ground shadow only under grounded stage/environment props (never floating under handheld items)
             rx = max(70, int((x1 - x0) * 0.34))
             ry = 22
             draw.ellipse([cx - rx, y1 - 36, cx + rx, y1 - 36 + ry * 2], fill=(10, 15, 28, 72))
-        elif role != "handheld":
-            # Soft rounded sticker backing for infographic mode
+        is_pip_box = (not is_cartoon_story) and (role != "handheld")
+        if is_pip_box:
             draw.rounded_rectangle(
                 [x0 - 12, y0 - 12, x1 + 12, y1 + 12],
                 radius=28,
-                fill=(15, 23, 42, 165),
+                fill=(15, 23, 42, 185),
                 outline=(250, 204, 21, 180),
                 width=3,
             )
-        composite_prop_layer(canvas, prop_info, box, role, opacity=opacity)
+            composite_prop_layer(
+                canvas, prop_info, box, role, opacity=opacity, inner_padding=14, clip_radius=20
+            )
+            draw.rounded_rectangle(
+                [x0 - 12, y0 - 12, x1 + 12, y1 + 12],
+                radius=28,
+                fill=None,
+                outline=(250, 204, 21, 215),
+                width=3,
+            )
+        else:
+            composite_prop_layer(canvas, prop_info, box, role, opacity=opacity)
 
     def _get_modern_studio_background(self, style: str, scene_number: int) -> Image.Image:
         key = f"{style}_{scene_number % 4}"
@@ -293,12 +307,13 @@ class AnimationEngine:
             (ganglion_pt[0] + 35, ganglion_pt[1] - 18, "Trigeminal Nerve"),
         ]
         for tx, ty, label in callouts:
-            _tb_211 = draw.textbbox((0, 0), str(label), font=tag_font)
-            bw = (_tb_211[2] - _tb_211[0]) + 56
-            _tb = draw.textbbox((0, 0), str(label), font=tag_font)
-            bw = max(bw, (_tb[2] - _tb[0]) + 44)
+            clean_label = str(label or "").strip()
+            if not clean_label:
+                continue
+            _tb = draw.textbbox((0, 0), clean_label, font=tag_font)
+            bw = (_tb[2] - _tb[0]) + 56
             draw.rounded_rectangle([tx, ty, tx + bw, ty + 48], radius=24, fill=(15, 23, 42, 225), outline=(250, 204, 21, 210), width=2)
-            draw.text((tx + 17, ty + 10), label, fill=(248, 250, 252, 255), font=tag_font)
+            draw.text((tx + 20, ty + 10), clean_label, fill=(248, 250, 252, 255), font=tag_font)
 
     def _draw_story_action_stage(
         self,
@@ -375,17 +390,29 @@ class AnimationEngine:
                 continue
             px, py = pill_positions[idx]
             py_anim = py + int(math.sin(t_seconds * 2.8 + idx) * 8)
-            short_kw = kw[:28]
-            _tb_293 = draw.textbbox((0, 0), str(short_kw), font=pill_font)
-            box_w = (_tb_293[2] - _tb_293[0]) + 56
+            from visual.infographic_engine import fit_wrapped_text
+            clean_kw = kw.strip()
+            if not clean_kw:
+                continue
+            max_pill_text_w = max(240, 1880 - px - 56)
+            p_font, p_lines = fit_wrapped_text(draw, clean_kw, max_pill_text_w, max_lines=2, start_size=30, min_size=18, bold=True)
+            line_ws = [draw.textbbox((0, 0), ln, font=p_font)[2] - draw.textbbox((0, 0), ln, font=p_font)[0] for ln in p_lines]
+            line_hs = [draw.textbbox((0, 0), ln, font=p_font)[3] - draw.textbbox((0, 0), ln, font=p_font)[1] for ln in p_lines]
+            box_w = max(line_ws) + 56
+            total_th = sum(line_hs) + max(0, len(p_lines) - 1) * 4
+            box_h = max(66, total_th + 30)
             draw.rounded_rectangle(
-                [px, py_anim, px + box_w, py_anim + 66],
+                [px, py_anim, px + box_w, py_anim + box_h],
                 radius=33,
                 fill=(15, 23, 42, 228),
                 outline=(250, 204, 21, 235),
                 width=3,
             )
-            draw.text((px + 26, py_anim + 15), short_kw, fill=(248, 250, 252, 255), font=pill_font)
+            ty_p = py_anim + (box_h - total_th) // 2
+            for ln, lh in zip(p_lines, line_hs):
+                bb = draw.textbbox((0, 0), ln, font=p_font)
+                draw.text((px + 28 - bb[0], ty_p - bb[1]), ln, fill=(248, 250, 252, 255), font=p_font)
+                ty_p += lh + 4
 
     def _draw_channel_opening_bumper(
         self,
@@ -482,6 +509,32 @@ class AnimationEngine:
         )
         draw.text((905, card_y + 22), "SUBSCRIBE +", fill=(255, 255, 255, 255), font=btn_font)
 
+    @staticmethod
+    def _resolve_twist_bubble(scene: StoryboardScene, progress: float) -> str:
+        if not (0.26 <= progress <= 0.72):
+            return ""
+        custom = str(getattr(scene, "speech_bubble", "") or "").strip()
+        if custom:
+            return custom
+        blob = " ".join([
+            str(getattr(scene, "chapter_title", "") or ""),
+            " ".join(str(x) for x in (getattr(scene, "on_screen_text", None) or [])),
+        ]).lower()
+        for kws, quip in (
+            (("blue blood", "optical"), "Not blue!"),
+            (("nociceptor", "pain blindness"), "Zero pain!"),
+            (("stomach", "ph 1.5"), "Acid-proof!"),
+            (("tadpole", "hiccup"), "Ancient glitch!"),
+            (("spine", "morning height", "spinal"), "Like a sponge!"),
+            (("nasal", "airway"), "Shift change!"),
+            (("20 watt", "twenty-watt", "supercomputer"), "Just 20 watts!"),
+            (("glow", "bioluminesc"), "We glow!"),
+            (("osteoblast", "skeleton", "bones"), "Brand-new bones!"),
+        ):
+            if any(k in blob for k in kws):
+                return quip
+        return ""
+
     def render_frame(
         self,
         scene: StoryboardScene,
@@ -496,11 +549,11 @@ class AnimationEngine:
         canvas = self._get_modern_studio_background(scene.visual_style, scene.scene_number)
         draw = ImageDraw.Draw(canvas, "RGBA")
 
-        for p_idx in range(14):
-            px = int((p_idx * 167 + t_seconds * (16 + p_idx % 3 * 6)) % self.width)
-            py = int((p_idx * 97 + math.sin(t_seconds * 0.9 + p_idx) * 24) % self.height)
-            r = 8 + (p_idx % 4) * 6
-            draw.ellipse([px - r, py - r, px + r, py + r], fill=(255, 255, 255, 24))
+        for p_idx in range(12):
+            px = int((p_idx * 167 + t_seconds * (12 + p_idx % 3 * 4)) % self.width)
+            py = int((p_idx * 97 + math.sin(t_seconds * 0.9 + p_idx) * 18) % self.height)
+            r = 3 + (p_idx % 4) * 2
+            draw.ellipse([px - r, py - r, px + r, py + r], fill=(255, 255, 255, 11))
 
         primary_char = self._select_primary_character(scene, characters)
 
@@ -541,6 +594,7 @@ class AnimationEngine:
         if flow_asset is None and not (is_final_scene or "outro" in scene.chapter_title.lower()):
             prop_info = self._get_scene_prop(scene)
 
+        use_annotated_stage = False
         if flow_asset is not None:
             try:
                 imported = Image.open(flow_asset).convert("RGBA").resize((1240, 720))
@@ -549,12 +603,26 @@ class AnimationEngine:
                 pass
         elif is_cartoon_story:
             if prop_info is not None and str(prop_info.get("role", "stage_prop")) in ("environment", "stage_prop"):
-                self._draw_chibi_prop(canvas, prop_info, is_cartoon_story=True, t_seconds=t_seconds, progress=progress)
+                use_annotated_stage = True
+                raw_pp = prop_info.get("path")
+                stage_pp = raw_pp if isinstance(raw_pp, Path) else (Path(str(raw_pp)) if raw_pp else None)
+                render_annotated_prop_stage(
+                    canvas=canvas,
+                    scene=scene,
+                    prop_path=stage_pp,
+                    progress=progress,
+                    t_seconds=t_seconds,
+                    stage_box=(580, 110, 1860, 930),
+                )
             else:
                 self._draw_story_action_stage(canvas, scene, motif, progress, t_seconds)
         else:
-            panel_size = (1240, 740)
-            slide_offset_x = int((1.0 - min(1.0, eased_in)) * 75)
+            has_side_prop = (
+                prop_info is not None
+                and str(prop_info.get("role", "stage_prop")) != "handheld"
+            )
+            panel_size = (950, 740) if has_side_prop else (1240, 740)
+            slide_offset_x = int((1.0 - min(1.0, eased_in)) * (30 if has_side_prop else 75))
             info_panel = self.info_engine.render_infographic_panel(
                 scene=scene,
                 progress=progress,
@@ -563,6 +631,20 @@ class AnimationEngine:
             canvas.alpha_composite(info_panel, dest=(600 + slide_offset_x, 145))
 
         if primary_char is not None:
+            if use_annotated_stage:
+                char_x = min(char_x, 300)
+                char_scale = min(char_scale, 1.14)
+            choreo = getattr(scene, "choreography", None)
+            raw_expr = str(getattr(choreo, "host_expression", "") or "curious").lower()
+            expr_map = {"idle": "happy", "talk": "curious", "shocked": "shocked", "thinking": "thinking", "happy": "happy"}
+            char_expr = expr_map.get(raw_expr, "curious")
+            raw_act = str(getattr(choreo, "host_action", "") or "").lower()
+            if action_pose == "talking" and raw_act in ("walk_in_bounce", "lean_explain"):
+                action_pose = raw_act
+            beat_idx = int(getattr(scene, "scene_number", 0) or 0) + int(progress * 3)
+            micro_z = 1.0 + (0.025 if progress > 0.5 else 0.0)
+            bubble_txt = self._resolve_twist_bubble(scene, progress)
+            use_pointing = False if use_annotated_stage else ((not is_cartoon_story and (beat_idx % 2 == 0)) or motif == "brain_nerve")
             enter_x = int(char_x - (1.0 - min(1.0, eased_in)) * 85)
             self.char_engine.draw_character(
                 canvas=canvas,
@@ -571,10 +653,13 @@ class AnimationEngine:
                 bottom_y=1030,
                 scale=char_scale,
                 t_seconds=t_seconds,
-                expression="curious",
+                expression=char_expr,
                 is_speaking=True,
-                pointing=not is_cartoon_story or motif == "brain_nerve",
+                pointing=use_pointing,
                 action_pose=action_pose,
+                speech_bubble=bubble_txt,
+                beat_index=beat_idx,
+                micro_zoom=micro_z,
             )
 
         # Render foreground chibi props (handheld in story mode, or floating badge/handheld in infographic mode)
@@ -583,7 +668,10 @@ class AnimationEngine:
             if is_cartoon_story and prop_role == "handheld":
                 self._draw_chibi_prop(canvas, prop_info, is_cartoon_story=True, t_seconds=t_seconds, progress=progress)
             elif not is_cartoon_story:
-                self._draw_chibi_prop(canvas, prop_info, is_cartoon_story=False, t_seconds=t_seconds, progress=progress)
+                panel_slide = int((1.0 - min(1.0, eased_in)) * (30 if prop_role != "handheld" else 0))
+                self._draw_chibi_prop(
+                    canvas, prop_info, is_cartoon_story=False, t_seconds=t_seconds, progress=progress, slide_offset_x=panel_slide
+                )
 
         if is_final_scene or "outro" in scene.chapter_title.lower():
             self._draw_outro_cta_overlay(canvas, progress, t_seconds)

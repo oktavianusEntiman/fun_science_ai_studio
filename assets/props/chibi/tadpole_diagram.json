@@ -129,46 +129,6 @@
       "y0": 235,
       "x1": 330,
       "y1": 260
-    },
-    {
-      "type": "rounded_rect",
-      "fill": "#FFFFFF",
-      "outline": "#1A1E30",
-      "width": 5,
-      "x0": 110,
-      "y0": 70,
-      "x1": 230,
-      "y1": 130
-    },
-    {
-      "type": "line",
-      "fill": "#1A1E30",
-      "outline": "#1A1E30",
-      "width": 5,
-      "x0": 200,
-      "y0": 120,
-      "x1": 235,
-      "y1": 150
-    },
-    {
-      "type": "rounded_rect",
-      "fill": "#FFFFFF",
-      "outline": "#1A1E30",
-      "width": 5,
-      "x0": 410,
-      "y0": 240,
-      "x1": 530,
-      "y1": 300
-    },
-    {
-      "type": "line",
-      "fill": "#1A1E30",
-      "outline": "#1A1E30",
-      "width": 5,
-      "x0": 380,
-      "y0": 210,
-      "x1": 420,
-      "y1": 250
     }
   ]
 }

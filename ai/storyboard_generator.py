@@ -3,7 +3,7 @@
 Generates validated structured JSON storyboards and recurring character specs."""
 
 from pathlib import Path
-from typing import List, Literal
+from typing import Any, Dict, Optional, List, Literal
 
 from pydantic import BaseModel, Field
 
@@ -75,6 +75,12 @@ class StoryboardScene(BaseModel):
     sound_effects: List[str] = Field(default_factory=list)
     transition_type: str
     choreography: SceneChoreography = Field(default_factory=SceneChoreography)
+    headline: Optional[str] = None
+    key_metric: Optional[str] = None
+    callouts: List[Dict[str, Any]] = Field(default_factory=list)
+    comparison_strip: Optional[Dict[str, Any]] = None
+    speech_bubble: Optional[str] = None
+    source: Optional[str] = None
 
 
 class StoryboardPackage(BaseModel):
@@ -161,6 +167,9 @@ Allowed "infographic_template" values:
 - "particle_simulation"
 - "myth_vs_fact_split"
 - "step_by_step_timeline"
+For "myth_vs_fact_split": the first MYTH label must be a short declarative misconception statement (never a question ending with "?").
+For flat_vector beats: headline/title MUST be a complete 2-5 word concept phrase (never start with So/Now/Plus/And/But/Because/When; never end with From/Of/The/Your/How/Where/Still/Extremely). Use proper scientific casing (1960s not 1960S, 2.45 GHz not 2.45 Ghz, pH not Ph). Rotate 6 layouts (animated_demo, data_card, myth_vs_fact, prop_spotlight, process_flow, comic_cutaway) with max_consecutive_same_layout=1 and never emit dummy percentages in data_card. Never write dangling headline fragments ('What About', 'For Centuries', 'Is Completely Real', 'Why Doesnt A Microwave Heat') or ellipsis '...'. Always fix apostrophes (Doesn't, Don't, Can't, Water's). Keep brand badge exactly 'FIZZLE THEORY' (with space); put 'STEP BY STEP' only in top-right chapter_label for process_flow. Never repeat identical prop_spotlight or identical animated_demo within the same scene. Use KPI stat cards (no fake progress bars) for single specs; use bar comparisons only for >=2 same-unit values.
+Optional scene fields (omit if unneeded): "headline", "key_metric", "callouts" (list of non-empty label/side/anchor objects), "comparison_strip", "speech_bubble" (2-4 words).
 
 Scenes to storyboard:
 {timeline_outline}

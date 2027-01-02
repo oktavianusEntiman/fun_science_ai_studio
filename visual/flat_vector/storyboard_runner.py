@@ -256,7 +256,7 @@ def render_chapter_beats_mp4(
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
     narration = chapter_dict.get("narration_segment") or chapter_dict.get("narration") or ""
-    scene_title = str(chapter_dict.get("beat_title") or chapter_dict.get("scene_title") or chapter_dict.get("title") or "")
+    scene_title = str(chapter_dict.get("chapter_title") or chapter_dict.get("beat_title") or chapter_dict.get("scene_title") or chapter_dict.get("title") or "")
     total_dur = float(duration or chapter_dict.get("duration") or 36.0)
     beats = split_into_beats(narration, total_duration=total_dur, scene_title=scene_title, chapter_dict=chapter_dict)
 
@@ -275,21 +275,55 @@ def render_chapter_beats_mp4(
         and "welcome back" not in str(b.get("narration", "")).lower()
     ]
     beats = _apply_anti_duplicate_guards(beats)
-    for idx, beat in enumerate(beats):
-        clip = tmp_dir / f"beat_{idx+1:02d}_{beat['layout']}.mp4"
-        print(
-            f"[Beat {idx+1}/{len(beats)}] {beat['start_time']:.1f}s-{beat['end_time']:.1f}s "
-            f"({beat['duration']:.1f}s) | {beat['layout']} | mood={beat['host_mood']} | title='{beat['title']}'"
-        )
-        render_scene_web_mp4(
-            scene_dict=beat,
-            output_mp4=clip,
-            duration=beat["duration"],
-            fps=fps,
-            scene_index=idx,
-            cameo_mode=cameo_mode,
-        )
-        clips.append(clip)
+    from visual.flat_vector.local_storyboard_enricher import enrich_runner_beats as _fv_enrich
+    _s3_title = str(locals().get('chapter_title') or locals().get('scene_title') or locals().get('title') or '')
+    _s3_narr = str(locals().get('narration') or locals().get('narration_text') or '')
+    beats = _fv_enrich(beats, scene_title=_s3_title, scene_narration=_s3_narr, scene_id=str(chapter_dict.get('scene_id') or out_path.stem))
+    for _b in beats:
+        _b['badge'] = 'FIZZLE THEORY'
+        if _b.get('layout') != 'process_flow':
+            _b['chapter_label'] = ''
+        else:
+            _b['chapter_label'] = 'STEP BY STEP'
+    from playwright.sync_api import sync_playwright as _sync_pw
+    from visual.flat_vector.web_renderer import _launch_playwright_browser as _launch_fv_browser
+
+    with _sync_pw() as _pw:
+        _shared_browser = _launch_fv_browser(_pw)
+        try:
+            for idx, beat in enumerate(beats):
+                clip = tmp_dir / f"beat_{idx+1:02d}_{beat['layout']}.mp4"
+                print(
+                    f"[Beat {idx+1}/{len(beats)}] {beat['start_time']:.1f}s-{beat['end_time']:.1f}s "
+                    f"({beat['duration']:.1f}s) | {beat['layout']}({beat.get('demo_variant') or '-'}) | mood={beat['host_mood']} | title='{beat['title']}'"
+                )
+                for _attempt in range(2):
+                    try:
+                        render_scene_web_mp4(
+                            scene_dict=beat,
+                            output_mp4=clip,
+                            duration=beat["duration"],
+                            fps=fps,
+                            scene_index=idx,
+                            cameo_mode=cameo_mode,
+                            browser=_shared_browser,
+                        )
+                        break
+                    except Exception as _exc:
+                        if _attempt == 1:
+                            raise
+                        print(f"[WARN] Beat {idx+1} Playwright retry ({type(_exc).__name__}); relaunching browser...")
+                        try:
+                            _shared_browser.close()
+                        except Exception:
+                            pass
+                        _shared_browser = _launch_fv_browser(_pw)
+                clips.append(clip)
+        finally:
+            try:
+                _shared_browser.close()
+            except Exception:
+                pass
 
     concat_txt = tmp_dir / "concat.txt"
     concat_txt.write_text("\n".join(f"file '{c.resolve().as_posix()}'" for c in clips), encoding="utf-8")
@@ -323,7 +357,8 @@ _DANGLING_TAIL = {
 
 def _smart_title_case(text: str) -> str:
     """Title-case text without capitalizing letters after apostrophes in contractions."""
-    s = " ".join(str(text or "").strip().split()).title()
+    from visual.flat_vector.headline_sanitizer import fix_apostrophes as _fxa
+    s = _fxa(" ".join(str(text or "").strip().split())).title()
     return re.sub(r"([A-Za-z])'([STDM]|Re|Ve|Ll)\b", lambda m: f"{m.group(1)}'{m.group(2).lower()}", s)
 
 
@@ -377,6 +412,9 @@ def _enforce_process_flow_alignment(beat: dict) -> dict:
     # Jika tidak cocok (misal steppendinginan kopi dipakai di topik lain), downgrade ke hero_visual
     if "conduction" in steps_low and "evaporation" in steps_low and "cool" not in text_low:
         beat["layout"] = "hero_visual"
+        beat["chapter_label"] = ""
+        beat["badge"] = "FIZZLE THEORY"
+        beat["show_step_badge"] = False
         beat.pop("steps", None)
     return beat
 

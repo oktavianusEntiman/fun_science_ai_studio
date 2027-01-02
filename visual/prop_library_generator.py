@@ -666,6 +666,8 @@ def composite_prop_layer(
     box: Tuple[int, int, int, int],
     target_role: str,
     opacity: float = 1.0,
+    inner_padding: Optional[int] = None,
+    clip_radius: int = 0,
 ) -> bool:
     if not prop_info or prop_info.get("role") != target_role:
         return False
@@ -673,17 +675,49 @@ def composite_prop_layer(
     if not isinstance(prop_path, Path) or not prop_path.exists():
         return False
     try:
+        from PIL import ImageChops, ImageDraw
+
         x0, y0, x1, y1 = box
         bw, bh = max(10, x1 - x0), max(10, y1 - y0)
+        if inner_padding is None:
+            pad = 14 if ("pip" in str(target_role).lower() or max(bw, bh) <= 420) else 0
+        else:
+            pad = max(0, int(inner_padding))
+        pad = min(pad, max(0, (min(bw, bh) - 10) // 2))
+        iw, ih = max(1, bw - pad * 2), max(1, bh - pad * 2)
+
         prop = Image.open(prop_path).convert("RGBA")
-        prop.thumbnail((bw, bh), Image.Resampling.LANCZOS)
+        scale_r = min(iw / max(1, prop.width), ih / max(1, prop.height))
+        nw = max(1, min(iw, int(round(prop.width * scale_r))))
+        nh = max(1, min(ih, int(round(prop.height * scale_r))))
+        prop = prop.resize((nw, nh), Image.Resampling.LANCZOS)
+
         if 0.0 <= opacity < 1.0:
             r, g, b, a = prop.split()
             a = a.point(lambda px: int(px * opacity))
             prop = Image.merge("RGBA", (r, g, b, a))
-        px = x0 + (bw - prop.width) // 2
-        py = y0 + (bh - prop.height) // 2
-        canvas.paste(prop, (px, py), prop)
+
+        clipped = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        px = pad + (iw - nw) // 2
+        py = pad + (ih - nh) // 2
+        clipped.alpha_composite(prop, dest=(px, py))
+
+        if clip_radius > 0 or pad > 0:
+            mask = Image.new("L", (bw, bh), 0)
+            md = ImageDraw.Draw(mask)
+            bounds = [pad, pad, max(pad, bw - pad - 1), max(pad, bh - pad - 1)]
+            if clip_radius > 0:
+                md.rounded_rectangle(bounds, radius=clip_radius, fill=255)
+            else:
+                md.rectangle(bounds, fill=255)
+            r, g, b, a = clipped.split()
+            a = ImageChops.multiply(a, mask)
+            clipped = Image.merge("RGBA", (r, g, b, a))
+
+        if canvas.mode == "RGBA":
+            canvas.alpha_composite(clipped, dest=(x0, y0))
+        else:
+            canvas.paste(clipped, (x0, y0), clipped)
         return True
     except Exception:
         return False

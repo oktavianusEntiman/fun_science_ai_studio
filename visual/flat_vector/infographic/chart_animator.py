@@ -97,3 +97,41 @@ class ChartAnimator:
         tw, th = tb[2] - tb[0], tb[3] - tb[1]
         draw.text(((size - tw) // 2, (size - th) // 2 - 2), pct_text, font=font, fill=(255, 255, 255, 255))
         return img
+
+
+    def render_data_card_panel(
+        self,
+        title: str,
+        items: list,
+        source: str = "",
+        size: tuple = (760, 440),
+        progress: float = 1.0,
+    ) -> Image.Image:
+        """Render real-value data_card panel (no dummy percentages)."""
+        w, h = size
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img, "RGBA")
+        d.rounded_rectangle([0, 0, w - 1, h - 1], radius=24, fill=(15, 23, 42, 232), outline=(56, 189, 248, 120), width=3)
+        f_title = _load_font(26)
+        f_val = _load_font(38)
+        f_lbl = _load_font(19)
+        f_src = _load_font(15)
+        d.text((28, 22), str(title or "KEY DATA")[:36], fill=(226, 232, 240, 255), font=f_title)
+        y = 82
+        p_cl = max(0.0, min(1.0, float(progress)))
+        for idx, it in enumerate((items or [])[:3]):
+            val = str(it.get("value", ""))
+            lbl = str(it.get("label", ""))[:40]
+            col = ((56, 189, 248, 255), (52, 211, 153, 255), (251, 191, 36, 255))[idx % 3]
+            d.rounded_rectangle([26, y, w - 26, y + 92], radius=16, fill=(30, 41, 59, 210), outline=(col[0], col[1], col[2], 140), width=2)
+            d.text((46, y + 12), val, fill=col, font=f_val)
+            d.text((46, y + 58), lbl, fill=(203, 213, 225, 245), font=f_lbl)
+            if str(it.get("card_type", "kpi")) == "bar" and it.get("pct") is not None:
+                _pct = max(0.05, min(1.0, float(it.get("pct", 0)) / 100.0))
+                bw = int((w - 110) * _pct * max(0.25, p_cl))
+                d.rounded_rectangle([46, y + 82, w - 64, y + 89], radius=3, fill=(51, 65, 85, 220))
+                d.rounded_rectangle([46, y + 82, 46 + max(18, bw), y + 89], radius=3, fill=col)
+            y += 106
+        if source:
+            d.text((28, h - 32), str(source)[:64], fill=(148, 163, 184, 235), font=f_src)
+        return img

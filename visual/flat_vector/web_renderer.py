@@ -14,6 +14,12 @@ from playwright.sync_api import sync_playwright
 from visual.ffmpeg_hwaccel import get_h264_video_args
 
 LAYOUT_SEQUENCE = [
+    "animated_demo",
+    "data_card",
+    "myth_vs_fact",
+    "prop_spotlight",
+    "process_flow",
+    "comic_cutaway",
     "hero_visual",
     "split_comparison",
     "process_flow",
@@ -173,6 +179,8 @@ def resolve_cameo_asset(gender: str, mood: str) -> tuple[str, str]:
 
 def generate_sfx_events(layout: str, duration: float) -> List[dict]:
     events = [{"time": 0.0, "type": "whoosh", "volume": 0.20}]
+    if layout == "comic_cutaway":
+        return [{"time": 0.04, "sfx": "pop", "volume": 0.55}, {"time": 0.08, "sfx": "whoosh", "volume": 0.45}]
     if layout == "data_chart":
         events += [{"time": 0.25, "type": "pop", "volume": 0.20}, {"time": 0.45, "type": "pop", "volume": 0.20}, {"time": 0.65, "type": "pop", "volume": 0.20}]
     elif layout == "split_comparison":
@@ -184,6 +192,34 @@ def generate_sfx_events(layout: str, duration: float) -> List[dict]:
     if duration > 0.6:
         events.append({"time": round(duration - 0.28, 3), "type": "whoosh", "volume": 0.16})
     return events
+
+
+
+def _png_to_data_uri(path_str: Any, trim_alpha: bool = False) -> str:
+    s = str(path_str or "").strip()
+    if not s:
+        return ""
+    if s.startswith("data:image/"):
+        return s
+    fp = Path(s)
+    if not fp.exists():
+        return ""
+    import base64 as _b64, io as _io
+    if trim_alpha:
+        try:
+            from PIL import Image as _Img
+            im = _Img.open(fp).convert("RGBA")
+            bbox = im.getbbox()
+            if bbox:
+                x0, y0, x1, y1 = bbox
+                pad = max(4, int(max(x1 - x0, y1 - y0) * 0.04))
+                im = im.crop((max(0, x0 - pad), max(0, y0 - pad), min(im.width, x1 + pad), min(im.height, y1 + pad)))
+            buf = _io.BytesIO()
+            im.save(buf, format="PNG")
+            return "data:image/png;base64," + _b64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            pass
+    return "data:image/png;base64," + _b64.b64encode(fp.read_bytes()).decode("ascii")
 
 
 def build_scene_payload(scene_dict: dict, scene_index: int = 0, cameo_mode: bool = True) -> dict:
@@ -236,7 +272,31 @@ def build_scene_payload(scene_dict: dict, scene_index: int = 0, cameo_mode: bool
             for idx, s in enumerate(raw_steps)
         ]
 
-    cameo_img_src = ""
+    # Stage 3 payload enrichment (SVG demo, prop data URI, ChartAnimator panel, strict badge)
+    from visual.flat_vector.svg_demo_library import render_svg_demo_markup as _render_demo
+    _fv_did = str(scene_dict.get("demo_id") or "")
+    _fv_demo_var = str(scene_dict.get("demo_variant") or "primary")
+    _fv_demo_svg = _render_demo(_fv_did, variant=_fv_demo_var) if (layout == "animated_demo" and _fv_did) else ""
+    _fv_prop_uri = _png_to_data_uri(scene_dict.get("prop_png"), trim_alpha=True)
+    _fv_chart_panel_uri = ""
+    if layout == "data_card" and scene_dict.get("data_card_items"):
+        try:
+            import io as _io, base64 as _b64
+            from visual.flat_vector.infographic.chart_animator import ChartAnimator as _CA
+            _panel = _CA().render_data_card_panel(
+                title=str(scene_dict.get("title") or "KEY DATA"),
+                items=list(scene_dict.get("data_card_items") or []),
+                source=str(scene_dict.get("source") or ""),
+            )
+            _buf = _io.BytesIO()
+            _panel.save(_buf, format="PNG")
+            _fv_chart_panel_uri = "data:image/png;base64," + _b64.b64encode(_buf.getvalue()).decode("ascii")
+        except Exception:
+            _fv_chart_panel_uri = ""
+    _raw_badge = sanitize_text(scene_dict.get("badge") or "FIZZLE THEORY", 28)
+    scene_dict = dict(scene_dict, badge="FIZZLE THEORY")
+    _cam_spec = scene_dict.get("cameo") or {}
+    cameo_img_src = _png_to_data_uri(_cam_spec.get("png")) if _cam_spec.get("png") else ""
     cameo_svg = ""
     host_mood = "neutral"
     if cameo_mode and layout in ("hero_visual", "kinetic_statement"):
@@ -248,13 +308,23 @@ def build_scene_payload(scene_dict: dict, scene_index: int = 0, cameo_mode: bool
         )
         cameo_img_src, cameo_svg = resolve_cameo_asset(voice_gender, host_mood)
 
+    # [STAGE 3 POLISH] Authoritative mood -> cameo_female PNG, consistent badge & clean payload
+    _s3_mood = str(scene_dict.get("host_mood") or scene_dict.get("mood") or (_cam_spec.get("expression") if isinstance(_cam_spec, dict) else "") or "curious").strip().lower()
+    _s3_mood = {"surprised": "excited", "doubtful": "skeptical", "thinking": "skeptical", "confused": "skeptical", "wondering": "curious", "calm": "neutral"}.get(_s3_mood, _s3_mood)
+    if _s3_mood not in ("neutral", "curious", "excited", "skeptical"):
+        _s3_mood = "curious"
+    _s3_cameo_p = Path("assets/characters/cameo_female") / f"{_s3_mood}.png"
+    if not _s3_cameo_p.exists() and isinstance(_cam_spec, dict) and _cam_spec.get("png"):
+        _s3_cameo_p = Path(str(_cam_spec["png"]))
+    _s3_cameo_uri = _png_to_data_uri(_s3_cameo_p, trim_alpha=False) if _s3_cameo_p.exists() else ""
+    if "demo_svg_markup" in locals():
+        pass
     return {
-        "cameo_img_src": cameo_img_src,
+        "cameo_img_src": _s3_cameo_uri or cameo_img_src,
         "cameo_svg": cameo_svg,
-        "host_mood": host_mood,
         "layout": layout,
-        "badge": sanitize_text(scene_dict.get("badge") or "FIZZLE THEORY", 28),
-        "chapter_label": chapter_label,
+        "badge": "FIZZLE THEORY",
+        "title": headline,
         "headline": headline,
         "subtitle": subtitle,
         "svg_icon": svg_icon,
@@ -270,6 +340,27 @@ def build_scene_payload(scene_dict: dict, scene_index: int = 0, cameo_mode: bool
         "chart_type": chart_type,
         "chart_unit": chart_unit,
         "chart_data": chart_data,
+        "demo_id": str(scene_dict.get("demo_id") or ""),
+        "demo_svg_markup": _fv_demo_svg,
+        "prop_img_src": _fv_prop_uri,
+        "prop_svg_markup": str(scene_dict.get("prop_svg_markup") or ""),
+        "chart_panel_img_src": _fv_chart_panel_uri,
+        "data_card_items": list(scene_dict.get("data_card_items") or []),
+        "source": sanitize_text(scene_dict.get("source") or "", 120),
+        "myth_vs_fact": scene_dict.get("myth_vs_fact"),
+        "process_steps": list(scene_dict.get("process_steps") or scene_dict.get("steps") or []) if layout == "process_flow" else [],
+        "callouts": list(scene_dict.get("callouts") or []),
+        "punch_text": sanitize_text(scene_dict.get("punch_text") or "", 48),
+        "speech_bubble": sanitize_text(scene_dict.get("speech_bubble") or "", 48),
+        "cameo_position": str((scene_dict.get("cameo") or {}).get("position") or "bottom-right"),
+        "cameo_scale": float((scene_dict.get("cameo") or {}).get("scale") or 0.78),
+        "duration": float(scene_dict.get("duration") or 6.0),
+        "demo_variant": str(scene_dict.get("demo_variant") or "primary"),
+        "prop_subtitle": sanitize_text(scene_dict.get("prop_subtitle") or "", 140),
+        "data_card_mode": str(scene_dict.get("data_card_mode") or "kpi"),
+        "host_mood": _s3_mood,
+        "cameo_file": _s3_cameo_p.name if _s3_cameo_p.exists() else "",
+        "chapter_label": "STEP BY STEP" if layout == "process_flow" else "",
     }
 
 
@@ -309,6 +400,26 @@ def render_bumper_web_mp4(
     return out_path
 
 
+def _launch_playwright_browser(playwright_obj: Any) -> Any:
+    """Launch headless Chromium with crash-safe flags for Windows Intel Iris Xe (avoids D3D11 0xC0000005)."""
+    import time as _time
+    arg_sets = [
+        ["--disable-gpu", "--disable-gpu-sandbox", "--disable-dev-shm-usage", "--no-sandbox"],
+        ["--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader", "--disable-dev-shm-usage", "--no-sandbox"],
+        ["--disable-dev-shm-usage", "--no-sandbox"],
+    ]
+    last_exc: Optional[Exception] = None
+    for attempt in range(3):
+        args = arg_sets[min(attempt, len(arg_sets) - 1)]
+        try:
+            return playwright_obj.chromium.launch(headless=True, args=args)
+        except Exception as exc:
+            last_exc = exc
+            print(f"[WARN] Chromium launch attempt {attempt+1}/3 failed ({type(exc).__name__}); retrying...")
+            _time.sleep(1.2 * (attempt + 1))
+    raise RuntimeError(f"Failed to launch Chromium after 3 attempts: {last_exc}")
+
+
 def render_scene_web_mp4(
     scene_dict: dict,
     output_mp4: str | Path,
@@ -319,6 +430,7 @@ def render_scene_web_mp4(
     scene_index: int = 0,
     audio_path: Optional[str | Path] = None,
     cameo_mode: bool = True,
+    browser: Any = None,
 ) -> Path:
     out_path = Path(output_mp4)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -338,27 +450,101 @@ def render_scene_web_mp4(
         cmd += ["-an"]
     cmd += [*get_h264_video_args(crf=19, preset="veryfast"), str(out_path)]
 
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    assert proc.stdin is not None
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(
-                headless=True,
-                args=["--enable-webgl", "--ignore-gpu-blocklist", "--use-gl=angle", "--use-angle=d3d11"],
-            )
-            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+    def _run_with_browser(active_browser: Any) -> int:
+        page = active_browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+        proc: Optional[subprocess.Popen] = None
+        wrote_frames = 0
+        try:
             tpl = CAMEO_TEMPLATE_PATH if cameo_mode else TEMPLATE_PATH
             page.goto(tpl.resolve().as_uri(), wait_until="load")
             page.evaluate("(d) => window.loadSceneData(d)", payload)
 
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+            assert proc.stdin is not None
             for i in range(total_frames):
-                page.evaluate("([t, dur]) => window.setFrameTime(t, dur)", [i / fps, duration])
+                page.evaluate(
+                    "([t, dur]) => { window.setFrameTime && window.setFrameTime(t, dur); window.fvStage3Update && window.fvStage3Update(t, dur); }",
+                    [i / fps, duration],
+                )
                 proc.stdin.write(page.screenshot(type="jpeg", quality=88))
-            browser.close()
-    finally:
-        proc.stdin.close()
-        proc.wait()
+                wrote_frames += 1
+        except Exception:
+            if proc is not None and proc.stdin is not None:
+                try:
+                    proc.stdin.close()
+                except Exception:
+                    pass
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                except Exception:
+                    pass
+            if wrote_frames == 0 and out_path.exists():
+                try:
+                    out_path.unlink()
+                except Exception:
+                    pass
+            raise
+        finally:
+            try:
+                page.close()
+            except Exception:
+                pass
+            if proc is not None:
+                try:
+                    if proc.stdin and not proc.stdin.closed:
+                        proc.stdin.close()
+                except Exception:
+                    pass
+                proc.wait()
+        return proc.returncode if proc is not None else -1
 
-    if proc.returncode != 0:
-        raise RuntimeError(f"FFmpeg exited with code {proc.returncode} for {out_path}")
+    if browser is not None:
+        rc = _run_with_browser(browser)
+    else:
+        with sync_playwright() as p:
+            own_browser = _launch_playwright_browser(p)
+            try:
+                rc = _run_with_browser(own_browser)
+            finally:
+                try:
+                    own_browser.close()
+                except Exception:
+                    pass
+
+    if rc != 0:
+        raise RuntimeError(f"FFmpeg exited with code {rc} for {out_path}")
     return out_path
+
+
+def render_outro_cta_web_mp4(
+    output_mp4: str | Path,
+    duration: float = 6.0,
+    fps: int = 24,
+    width: int = 1920,
+    height: int = 1080,
+) -> Path:
+    """Render modern dark-glassmorphism Outro CTA matching flat_vector aesthetic."""
+    from visual.flat_vector.flat_prop_icons import get_flat_prop_svg
+    scene_dict = {
+        "layout": "outro_cta",
+        "scene_type": "outro_cta",
+        "title": "Thanks for Watching!",
+        "subtitle": "Like, subscribe, and share your favorite everyday physics mystery.",
+        "prop_subtitle": "Like, subscribe, and share your favorite everyday physics mystery.",
+        "prop_svg_markup": get_flat_prop_svg("outro"),
+        "badge": "FIZZLE THEORY",
+        "chapter_label": "",
+        "host_mood": "neutral",
+        "duration": float(duration),
+    }
+    return render_scene_web_mp4(
+        scene_dict=scene_dict,
+        output_mp4=output_mp4,
+        duration=duration,
+        fps=fps,
+        width=width,
+        height=height,
+        scene_index=99,
+        cameo_mode=True,
+    )
